@@ -1,6 +1,6 @@
 # NgiBsen UDINUS
 
-**Versi 3.3.3** · **NgiBsen** = pe**Ngi**ngat a**Bsen** — pengingat absen kuliah untuk mahasiswa UDINUS.
+**Versi 3.3.4** · **NgiBsen** = pe**Ngi**ngat a**Bsen** — pengingat absen kuliah untuk mahasiswa UDINUS.
 
 Aplikasi Android untuk mengingatkan absen kuliah **UDINUS** — lewat **Presensi Online SiAdin web**
 (disarankan, dengan login otomatis) atau aplikasi **Dinusverse (SiAdin Mobile)**.
@@ -167,7 +167,8 @@ kamu menekan "Ya"** dan SiAdin menampilkan "Berhasil Presensi". Menekan "Tidak" 
 **Nama matkul di jadwal:** paling pasti tambahkan **kode kelas (KLPK)** di belakang nama, mis. "MPTI 4515"
 untuk kartu *KLPK: A11.4515*. Karena satu KLPK bisa dipakai beberapa matkul (mis. 4502 untuk
 Technopreneurship, Penambangan Data, Kriptografi), kartu dipilih berurutan: kode **dan** nama cocok → nama
-saja → kode saja bila hanya satu kartu berkode itu. Nama lengkap ("Pemrograman Sisi Klien") atau
+saja → kode **dan** nama mirip (salah ketik, mis. "Kriptograpi"). Kode saja tidak pernah cukup, jadi kartu
+Kriptografi tidak bisa dikira milik Penambangan Data atau Technopreneurship. Nama lengkap ("Pemrograman Sisi Klien") atau
 singkatannya ("PSK", "MPTI") dikenali. Nama berkode tidak pernah memakai kartu matkul lain,
 jadi presensi matkul lain yang sedang dibuka tidak dikira presensi matkul ini. Jika pengecekan gagal 3 kali berturut-turut (offline,
 login bermasalah), HP bergetar dengan notifikasi **"Cek presensi"**. Jika sampai jam tutup dosen tidak

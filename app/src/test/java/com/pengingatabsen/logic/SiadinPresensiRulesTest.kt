@@ -125,10 +125,26 @@ class SiadinPresensiRulesTest {
         assertEquals(listOf(0), SiadinPresensiRules.pick(cards, "Technopreneurship 4502"))
         // Kode saja (nama tak dikenali) & kode tidak unik → tidak menebak.
         assertEquals(emptyList<Int>(), SiadinPresensiRules.pick(cards, "Kelas Pak X 4502"))
-        // Kode saja & unik → dipakai.
-        assertEquals(listOf(0), SiadinPresensiRules.pick(listOf(tekno, mpti), "Kelas Pak X 4502"))
+        // Kode saja (nama sama sekali tidak mirip) → TIDAK dipakai, walau hanya satu kartu berkode itu:
+        // satu KLPK dipakai beberapa matkul (bug 23 Okt: kartu Kriptografi dikira Penambangan Data & Technopreneurship).
+        assertEquals(emptyList<Int>(), SiadinPresensiRules.pick(listOf(tekno, mpti), "Kelas Pak X 4502"))
         // Kode salah ketik tapi nama cocok → nama yang dipakai.
         assertEquals(listOf(1), SiadinPresensiRules.pick(cards, "Kriptografi 9999"))
+        // Nama salah ketik + kode sama → tetap dikenali (5 huruf depan kata panjang cocok).
+        assertEquals(listOf(1), SiadinPresensiRules.pick(cards, "Kriptograpi 4502"))
+        assertEquals(emptyList<Int>(), SiadinPresensiRules.pick(cards, "Kriptograpi 4503"))
+    }
+
+    @Test
+    fun pick_friday23OctOnlyKriptografiCard() {
+        // Jumat: hanya kartu Kriptografi (KLPK 4502). Penambangan Data & Technopreneurship (juga 4502) BUKAN pemiliknya.
+        val kripto = "KRIPTOGRAFI\nKDMK: A11.64602\nKLPK: A11.4502\n23 October 2026\n35.71 %\nPresensi Sekarang"
+        assertEquals(listOf(0), SiadinPresensiRules.pick(listOf(kripto), "Kriptografi 4502"))
+        assertEquals(emptyList<Int>(), SiadinPresensiRules.pick(listOf(kripto), "Penambangan Data 4502"))
+        assertEquals(emptyList<Int>(), SiadinPresensiRules.pick(listOf(kripto), "Technopreneurship 4502"))
+        val cards = listOf(PresensiCard(kripto, "Presensi Sekarang"))
+        assertEquals(CardStatus.WAITING, SiadinPresensiRules.pageStatus(true, false, cards, "Penambangan Data 4502"))
+        assertEquals(CardStatus.OPEN, SiadinPresensiRules.pageStatus(true, false, cards, "Kriptografi 4502"))
     }
 
     // Halaman dengan SATU kartu (log HP 9 Okt 07:04): pembungkus kartu ikut memuat navbar & footer.

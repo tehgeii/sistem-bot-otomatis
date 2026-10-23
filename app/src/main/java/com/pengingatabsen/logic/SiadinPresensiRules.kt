@@ -45,6 +45,21 @@ object SiadinPresensiRules {
         }
     }
 
+    /**
+     * Nama MIRIP (salah ketik): seperti [wordMatches], tetapi kata ≥6 huruf juga dianggap cocok bila 5 huruf depannya
+     * ada di kartu ("Kriptograpi" ↔ KRIPTOGRAFI). Hanya dipakai bersama kode kelas yang sama (lihat [pick]).
+     */
+    fun looseWordMatches(cardText: String, courseName: String): Boolean {
+        val tokens = norm(courseName).split(' ').filter { it.length >= 2 && !it.all(Char::isDigit) }
+        if (tokens.isEmpty()) return false
+        val ct = norm(cardText)
+        val ini = initials(cardText.split(Regex("(?i)kdmk"))[0])
+        return tokens.all { k ->
+            val inText = if (k.length >= 3) ct.contains(k) else " $ct ".contains(" $k ")
+            inText || (k.all { it in 'a'..'z' } && ini.contains(k)) || (k.length >= 6 && ct.contains(k.take(5)))
+        }
+    }
+
     /** Cocok dengan salah satu cara (untuk satu kartu saja; pemilihan di halaman memakai [pick]). */
     fun matches(cardText: String, courseName: String): Boolean =
         codeMatches(cardText, courseName) || wordMatches(cardText, courseName)
@@ -88,8 +103,10 @@ object SiadinPresensiRules {
 
     /**
      * Kartu milik [courseName] di satu halaman (indeks), meniru `__pick` di launch/SiadinScripts.kt.
-     * Urutan: kode + nama cocok → nama saja (kode salah ketik) → kode saja bila hanya SATU kartu berkode itu.
-     * KLPK bukan kode unik per matkul (mis. 4502 dipakai Technopreneurship, Penambangan Data, Kriptografi).
+     * Urutan: kode + nama cocok → nama saja (kode salah ketik) → kode + nama MIRIP (nama salah ketik).
+     * Kode SAJA tidak pernah cukup: KLPK bukan kode unik per matkul (mis. 4502 dipakai Technopreneurship, Penambangan
+     * Data, Kriptografi). 23 Okt: aturan lama "kode saja bila hanya satu kartu berkode itu" membuat kartu Kriptografi
+     * dikira milik Penambangan Data & Technopreneurship.
      * Teks kartu dibersihkan dulu ([cleanCardText]) supaya kata di navbar/judul halaman tidak ikut dicocokkan.
      */
     fun pick(rawCardTexts: List<String>, courseName: String): List<Int> {
@@ -100,8 +117,7 @@ object SiadinPresensiRules {
         return when {
             both.isNotEmpty() -> both
             word.isNotEmpty() -> word
-            code.size == 1 -> code
-            else -> emptyList()
+            else -> code.filter { looseWordMatches(cardTexts[it], courseName) }
         }
     }
 

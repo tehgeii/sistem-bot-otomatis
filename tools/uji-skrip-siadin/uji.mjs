@@ -98,6 +98,11 @@ const cases = [
   ['dua kartu: SI dibuka', two, 'probe', SI, 'BUTTON'],
   ['dua kartu: Kriptografi menunggu', two, 'probe', KR, 'WAITING'],
   ['dua kartu: matkul lain berkode → NO_CARD', two, 'probe', 'Pemrograman Game 4703', 'NO_CARD'],
+  // 23 Okt: KLPK 4502 dipakai 3 matkul. Kartu Kriptografi tidak boleh dianggap milik matkul 4502 lainnya.
+  ['kode sama, nama lain (Penambangan Data) → bukan kartunya', one('open'), 'probe', 'Penambangan Data 4502', 'NO_CARD'],
+  ['kode sama, nama lain (Technopreneurship) → bukan kartunya', one('done'), 'probe', 'Technopreneurship 4502', 'NO_CARD'],
+  ['nama salah ketik + kode sama → tetap kartunya', one('open'), 'probe', 'Kriptograpi 4502', 'BUTTON'],
+  ['sorotan: kode sama nama lain → tidak disorot', one('open'), 'highlight', 'Penambangan Data 4502', (r, st) => r === 'WAITING' && st.outlined === 0],
   ['tanpa kartu, Belum Ada Presensi', empty, 'probe', KR, 'EMPTY'],
   ['form login', login, 'probe', KR, 'LOGIN_FORM'],
   // Log diagnosis: nama kartu = judul kartu, bukan "SiAdin".

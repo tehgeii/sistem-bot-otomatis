@@ -148,6 +148,19 @@ object SiadinScripts {
             return /^[a-z]+$/.test(k) && ini.indexOf(k) >= 0;
           });
         }
+        // Nama MIRIP (salah ketik): kata ≥6 huruf cukup 5 huruf depannya. Hanya dipakai bersama kode yang sama.
+        // Sama dengan SiadinPresensiRules.looseWordMatches.
+        function __looseWord(cardText, course){
+          var tokens = __norm(course).split(' ').filter(function(t){ return t.length >= 2 && !/^\d+$/.test(t); });
+          if (!tokens.length) return false;
+          var ct = __norm(cardText);
+          var ini = __initials(cardText.split(/kdmk/i)[0] || '');
+          return tokens.every(function(k){
+            if (k.length >= 3 ? ct.indexOf(k) >= 0 : (' ' + ct + ' ').indexOf(' ' + k + ' ') >= 0) return true;
+            if (/^[a-z]+$/.test(k) && ini.indexOf(k) >= 0) return true;
+            return k.length >= 6 && ct.indexOf(k.substr(0, 5)) >= 0;
+          });
+        }
         function __cards(course){
           var cards = [];
           __labels().forEach(function(l){
@@ -162,7 +175,7 @@ object SiadinScripts {
             var btn = __leaf(card, /presensi\s*sekarang/i);
             if (btn && btn.closest) btn = btn.closest('button,a,[role=button]') || btn;
             return { card: card, text: t, el: btn, doneEl: __leaf(card, /berhasil\s*presensi|sudah\s*presensi/i), state: state,
-              code: __codeMatch(t, course), word: __wordMatch(t, course), match: false };
+              code: __codeMatch(t, course), word: __wordMatch(t, course), loose: __looseWord(t, course), match: false };
           });
         }
         // Kartu lain hanya dipakai sebagai cadangan "dibuka" bila nama jadwal TANPA kode kelas tidak cocok
@@ -170,12 +183,13 @@ object SiadinScripts {
         // kartu matkul lain, supaya presensi matkul lain yang masih dibuka tidak dikira matkul ini.
         function __pick(course){
           var all = __cards(course);
-          // Urutan: kode + nama cocok → nama saja (kode salah ketik) → kode saja bila kodenya unik di halaman.
-          // (KLPK bukan kode unik per matkul: mis. 4502 dipakai Technopreneurship, Penambangan Data, Kriptografi.)
+          // Urutan: kode + nama cocok → nama saja (kode salah ketik) → kode + nama MIRIP (nama salah ketik).
+          // Kode SAJA tidak pernah cukup: KLPK bukan kode unik per matkul (mis. 4502 dipakai Technopreneurship,
+          // Penambangan Data, Kriptografi). 23 Okt: kartu Kriptografi sempat dikira milik dua matkul 4502 lainnya.
           var both = all.filter(function(c){ return c.code && c.word; });
           var words = all.filter(function(c){ return c.word; });
-          var codes = all.filter(function(c){ return c.code; });
-          var matched = both.length ? both : (words.length ? words : (codes.length === 1 ? codes : []));
+          var loose = all.filter(function(c){ return c.code && c.loose; });
+          var matched = both.length ? both : (words.length ? words : loose);
           matched.forEach(function(c){ c.match = true; });
           var fallback = matched.length === 0 && __codes(course).length === 0;
           return { all: all, matched: matched.length > 0, cand: matched.length ? matched : (fallback ? all : []) };

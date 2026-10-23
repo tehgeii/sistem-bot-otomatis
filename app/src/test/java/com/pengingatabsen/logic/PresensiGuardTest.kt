@@ -134,6 +134,24 @@ class PresensiGuardTest {
     }
 
     @Test
+    fun radarFriday23OctSharedClassCode() {
+        val friday23 = LocalDate.of(2026, 10, 23)
+        val schedule = listOf(
+            course("Sistem Informasi 4507", today = true),
+            course("Kriptografi 4502", today = true),
+            course("Penambangan Data 4502"),
+            course("Technopreneurship 4502"),
+        )
+        val waiting = listOf(card("KRIPTOGRAFI", "4502", "Belum Jadwalnya", "23 October 2026"))
+        // 06.31 (cek kesiapan): kartu Kriptografi saja → BUKAN "ada sesi Penambangan Data/Technopreneurship hari ini".
+        assertTrue(Radar.evaluate(waiting, schedule, friday23).isEmpty())
+        // 09.31: Kriptografi dibuka (jendelanya berjalan) → tidak ada "Presensi DIBUKA" untuk dua matkul 4502 lainnya.
+        val open = listOf(card("KRIPTOGRAFI", "4502", "Presensi Sekarang", "23 October 2026"))
+        val inWindow = schedule.map { if (it.name.startsWith("Kriptografi")) it.copy(inWindowNow = true) else it }
+        assertTrue(Radar.evaluate(open, inWindow, friday23).isEmpty())
+    }
+
+    @Test
     fun cardDateAndTitle() {
         assertEquals(friday, Radar.cardDate("KLPK: A11.4502\n09 October 2026\n21.43 %"))
         assertEquals(friday, Radar.cardDate("9 Oktober 2026"))
