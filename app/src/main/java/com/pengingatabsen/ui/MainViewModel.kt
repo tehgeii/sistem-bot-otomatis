@@ -116,6 +116,8 @@ class MainViewModel : ViewModel() {
     fun pauseAll(until: java.time.LocalDate) = viewModelScope.launch { repo.pauseAll(until) }
     fun resumeAll() = viewModelScope.launch { repo.resumeAll() }
     fun resend(record: AttendanceRecord) = viewModelScope.launch { repo.resend(record.id) }
+    fun canDelete(record: AttendanceRecord) = repo.canDelete(record)
+    fun deleteRecord(record: AttendanceRecord) = viewModelScope.launch { repo.deleteRecord(record) }
 
     fun exportSchedule(onReady: (String) -> Unit) = viewModelScope.launch { onReady(repo.exportSchedule()) }
     fun previewImport(text: String, onResult: (Int) -> Unit) = viewModelScope.launch { onResult(repo.previewImport(text)) }

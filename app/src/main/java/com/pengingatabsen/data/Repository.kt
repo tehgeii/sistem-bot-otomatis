@@ -303,6 +303,29 @@ class Repository(private val db: AppDatabase) {
         return record
     }
 
+    /** Catatan boleh dihapus pengguna: jam kuliahnya sudah selesai (yang masih berlangsung akan dibuat lagi oleh alarm). */
+    fun canDelete(record: AttendanceRecord, nowMillis: Long = System.currentTimeMillis()): Boolean =
+        record.status != RecordStatus.ACTIVE && record.endAtMillis <= nowMillis
+
+    /**
+     * Hapus satu catatan riwayat yang salah (mis. tercatat ke matkul yang keliru). Hanya catatan NgiBsen: presensi di
+     * SiAdin & pesan Telegram yang sudah terkirim tidak berubah. False bila jam kuliahnya masih berlangsung.
+     */
+    suspend fun deleteRecord(record: AttendanceRecord): Boolean {
+        if (!canDelete(record)) return false
+        recordDao.deleteById(record.id)
+        // Alarm hari itu sudah berbunyi; tanpa catatan jangan sampai dikira "alarm terlewat".
+        if (record.courseId > 0) Graph.settings.claimMissedReport(record.courseId, record.epochDay)
+        record.photoPath?.let { path ->
+            val file = java.io.File(path)
+            if (file.parentFile?.name == "bukti") runCatching { file.delete() }
+        }
+        DiagLog.add("riwayat: catatan ${record.courseName} ${LocalDate.ofEpochDay(record.epochDay)} (${record.status.label}) dihapus pengguna")
+        if (record.courseId > 0) AlarmScheduler.reschedule(Graph.appContext, record.courseId)
+        NextCourseWidget.updateAll(Graph.appContext)
+        return true
+    }
+
     /** Kirim ulang bukti yang gagal (dari Riwayat atau notifikasi gagal). */
     suspend fun resend(recordId: Long) {
         val record = recordDao.get(recordId) ?: return

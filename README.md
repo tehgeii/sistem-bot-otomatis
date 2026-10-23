@@ -1,6 +1,6 @@
 # NgiBsen UDINUS
 
-**Versi 3.3.4** · **NgiBsen** = pe**Ngi**ngat a**Bsen** — pengingat absen kuliah untuk mahasiswa UDINUS.
+**Versi 3.3.5** · **NgiBsen** = pe**Ngi**ngat a**Bsen** — pengingat absen kuliah untuk mahasiswa UDINUS.
 
 Aplikasi Android untuk mengingatkan absen kuliah **UDINUS** — lewat **Presensi Online SiAdin web**
 (disarankan, dengan login otomatis) atau aplikasi **Dinusverse (SiAdin Mobile)**.
@@ -346,7 +346,9 @@ Paling atas: **kehadiran** keseluruhan dan per matkul (persentase hadir, mis. "9
 warna: hijau ≥75%, kuning ≥50%, merah di bawahnya). Libur dan "tidak dibuka dosen" tidak dihitung;
 bukti yang gagal terkirim tetap dihitung hadir. Tap nama matkul atau chip filter untuk melihat riwayat
 matkul itu saja. Tiap baris punya ikon status (✅ terkirim · 📤 antre · ⚠️ gagal · ❌ terlewat · 🏖 libur ·
-⏸ tidak dibuka); yang gagal bisa **Kirim ulang**.
+⏸ tidak dibuka); yang gagal bisa **Kirim ulang**. **Tap sebuah catatan** untuk menghapusnya bila salah (mis.
+tercatat ke matkul yang keliru) — hanya catatan NgiBsen yang hilang; presensi di SiAdin & pesan Telegram tidak
+berubah. Catatan kuliah yang masih berlangsung baru bisa dihapus setelah jam kuliahnya selesai.
 
 **Sisa jatah tidak hadir** (per matkul, di bawah persentase): mis. "Jatah tidak hadir: sisa 2 dari 3". Bawaan
 **14 pertemuan** dan **minimal hadir 75%** → wajib hadir 11, boleh tidak hadir paling banyak **3×**. Atur

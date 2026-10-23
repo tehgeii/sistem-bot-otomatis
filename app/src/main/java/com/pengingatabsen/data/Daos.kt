@@ -66,6 +66,10 @@ interface RecordDao {
     @Update
     suspend fun update(record: AttendanceRecord)
 
+    /** Hapus satu catatan riwayat (dari layar Riwayat, atas permintaan pengguna). */
+    @Query("DELETE FROM records WHERE id = :id")
+    suspend fun deleteById(id: Long): Int
+
     @Query("DELETE FROM records WHERE courseId = :courseId AND epochDay = :epochDay AND status = 'HOLIDAY'")
     suspend fun deleteHoliday(courseId: Long, epochDay: Long)
 
