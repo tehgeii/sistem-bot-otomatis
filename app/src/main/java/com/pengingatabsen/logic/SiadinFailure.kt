@@ -55,6 +55,17 @@ object SiadinFailure {
         else -> null
     }
 
+    /**
+     * Permintaan data presensi yang dikirim halaman SiAdin sendiri. Bila ini gagal, tulisan "Belum Ada Presensi" tidak
+     * bisa dipercaya. Berkas tampilan & pemuatan awal Next.js (`_rsc`) tidak dihitung.
+     */
+    fun isPresensiData(url: String?): Boolean {
+        if (!SiadinUrls.isCampusUrl(url)) return false
+        val u = url.orEmpty().lowercase()
+        val path = u.substringAfter("://").substringAfter('/', "").substringBefore('?')
+        return !path.startsWith("_next/") && "_rsc=" !in u && Regex("presensi|absen").containsMatchIn(path)
+    }
+
     /** Sertifikat ditolak. Wi-Fi yang minta login sering "menyamar" dengan sertifikatnya sendiri → bukan salah SiAdin. */
     fun fromCertificate(detail: String, validated: Boolean): LoadFailure =
         LoadFailure(if (validated) FailReason.CERTIFICATE else FailReason.NO_ACCESS, "sertifikat: $detail")

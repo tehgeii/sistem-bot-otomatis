@@ -34,6 +34,17 @@ class SiadinFailureTest {
     }
 
     @Test
+    fun onlyPresensiDataOfThePageCounts() {
+        for (u in listOf("https://api.dinus.ac.id/api/v1/siadin/get-presensi?x=1", "https://mhs.dinus.ac.id/api/backend/absensi/hari-ini")) {
+            assertTrue(u, SiadinFailure.isPresensiData(u))
+        }
+        for (u in listOf(
+            null, "https://api.dinus.ac.id/api/v1/siadin/get-krs", "https://mhs.dinus.ac.id/_next/static/chunks/app/akademik/presensiOnline/page-1.js",
+            "https://mhs.dinus.ac.id/akademik/presensiOnline?_rsc=abc", "https://contoh.com/presensi", "https://api.dinus.ac.id/foto?nama=presensi",
+        )) assertFalse(u.orEmpty(), SiadinFailure.isPresensiData(u))
+    }
+
+    @Test
     fun certificateBehindLoginWifiIsNotSiadinsFault() {
         assertEquals(FailReason.CERTIFICATE, SiadinFailure.fromCertificate("kedaluwarsa", validated = true).reason)
         assertEquals(FailReason.NO_ACCESS, SiadinFailure.fromCertificate("nama berbeda", validated = false).reason)

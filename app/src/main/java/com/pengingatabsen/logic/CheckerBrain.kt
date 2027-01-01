@@ -103,7 +103,7 @@ class CheckerBrain(
     val summary: String
         get() = "login dikirim ${submits}x, login ulang tahap $reloginStage, buka halaman presensi ${targetLoads}x"
 
-    /** [failure]: halaman utama terakhir gagal dimuat (null = tidak ada error). Isi yang terbaca selalu didahulukan. */
+    /** [failure]: halaman atau data presensinya terakhir gagal dimuat (null = tidak ada error). Isi yang terbaca selalu didahulukan. */
     fun next(tick: Int, page: PageKind, probe: Probe, failure: LoadFailure? = null): Step {
         if (tick >= deadline) {
             // Halaman presensi sudah TERMUAT tapi statusnya tak pernah terbaca stabil → curiga tampilan berubah.
@@ -115,7 +115,8 @@ class CheckerBrain(
                 failCode = failure?.code,
             )
         }
-        val unreadable = probe == Probe.LOADING || probe == Probe.NO_TEXT || probe == Probe.UNRECOGNIZED
+        // "Belum Ada Presensi" juga tidak dipercaya bila data presensinya gagal dimuat.
+        val unreadable = probe == Probe.LOADING || probe == Probe.NO_TEXT || probe == Probe.UNRECOGNIZED || probe == Probe.EMPTY
         if (failure != null && unreadable) return loadFailed(tick, failure)
         if (page == PageKind.UNTRUSTED) {
             return Step.Finish(Outcome.UNKNOWN, "halaman di luar SiAdin", fail = FailReason.UNRECOGNIZED)

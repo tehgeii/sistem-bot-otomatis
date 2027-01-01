@@ -270,7 +270,7 @@ object SiadinChecker {
                 .replace("; wv", "")
                 .replace(Regex("Version/\\d+(\\.\\d+)* "), "")
             CookieManager.getInstance().setAcceptCookie(true)
-            // Halaman utama yang terakhir gagal dimuat beserta penyebabnya; dihapus setiap kali memuat ulang.
+            // Halaman utama atau data presensi yang terakhir gagal dimuat beserta penyebabnya; dihapus setiap kali memuat ulang.
             var failure: LoadFailure? = null
             fun load(url: String) {
                 failure = null
@@ -279,8 +279,10 @@ object SiadinChecker {
             // Semua pindah halaman tetap di WebView ini (tidak membuka browser lain); kegagalan dicatat penyebabnya.
             webView.webViewClient = object : WebViewClient() {
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                    // Selain halaman utama, hanya data presensinya yang menentukan (gambar dsb. boleh gagal).
+                    if (!request.isForMainFrame && !SiadinFailure.isPresensiData(request.url.toString())) return
                     // Sertifikat yang ditolak sudah dicatat di bawah; error susulannya tidak menimpa.
-                    if (!request.isForMainFrame || failure?.reason == FailReason.CERTIFICATE) return
+                    if (failure?.reason == FailReason.CERTIFICATE) return
                     val found = SiadinFailure.fromWebError(
                         error.errorCode, error.description?.toString().orEmpty(), hasInternet(context), isValidated(context),
                     )
@@ -289,9 +291,12 @@ object SiadinChecker {
                 }
 
                 override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
-                    if (!request.isForMainFrame) return
-                    log("halaman menjawab HTTP ${response.statusCode}")
-                    SiadinFailure.fromHttpStatus(response.statusCode)?.let { failure = it }
+                    if (!request.isForMainFrame && !SiadinFailure.isPresensiData(request.url.toString())) return
+                    log("${if (request.isForMainFrame) "halaman" else "data presensi"} menjawab HTTP ${response.statusCode}")
+                    // Data presensi yang menjawab 404 bisa berarti "hari ini kosong": hanya gangguan server yang dihitung.
+                    SiadinFailure.fromHttpStatus(response.statusCode)
+                        ?.takeIf { request.isForMainFrame || it.reason == FailReason.SERVER_DOWN }
+                        ?.let { failure = it }
                 }
 
                 override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {

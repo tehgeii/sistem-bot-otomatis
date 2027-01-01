@@ -267,6 +267,16 @@ class CheckerBrainTest {
     }
 
     @Test
+    fun emptyTextWithFailedData_isNotTrusted() {
+        // Halaman menulis "Belum Ada Presensi" padahal data presensinya gagal dimuat (HTTP 500).
+        val (f, _) = runFailing(LoadFailure(FailReason.SERVER_DOWN, "HTTP 500"), probeWhileDown = Probe.EMPTY)
+        assertEquals(Outcome.UNKNOWN, f.outcome)
+        assertEquals(FailReason.SERVER_DOWN, f.fail)
+        // Pulih setelah dimuat ulang → kartunya terbaca.
+        assertEquals(Outcome.OPEN, runFailing(LoadFailure(FailReason.SERVER_DOWN, "HTTP 500"), healAfter = 1, probeWhileDown = Probe.EMPTY).first.outcome)
+    }
+
+    @Test
     fun certificateProblem_stopsImmediately() {
         val (f, tick) = runFailing(LoadFailure(FailReason.CERTIFICATE, "kedaluwarsa"))
         assertEquals(FailReason.CERTIFICATE, f.fail)

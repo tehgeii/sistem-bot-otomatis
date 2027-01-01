@@ -315,7 +315,7 @@ object SiadinScripts {
 
     /**
      * Isi halaman untuk log diagnosis (hanya membaca), supaya pengecek bisa disesuaikan dengan tampilan baru: alamat,
-     * tombol, tautan presensi, dan tulisan halaman (isi utamanya saja bila ada). Data pribadi disamarkan (`__mask`).
+     * permintaan data halaman, tombol, tautan presensi, dan tulisan halaman (isi utamanya saja bila ada). Data pribadi disamarkan (`__mask`).
      */
     val PAGE_TEXT_SCRIPT = """
         (function(){
@@ -329,7 +329,11 @@ object SiadinScripts {
           var text = mask(main && (main.innerText || '').trim().length >= 20 ? main.innerText : body).slice(0, 2500);
           var buttons = list('button,[role=button]', function(b){ return mask(b.innerText || b.getAttribute('aria-label')).slice(0, 40); });
           var links = list('a[href*="resensi" i]', function(a){ return mask(a.pathname); });
-          return 'alamat ' + mask(location.pathname) + ' · tombol: ' + buttons + ' · tautan presensi: ' + links + ' · teks: ' + text;
+          // Permintaan data yang dikirim halaman itu sendiri: alamat (tanpa isi/parameter) & status jawabannya.
+          var data = performance.getEntriesByType('resource').filter(function(r){ return /fetch|xmlhttprequest/.test(r.initiatorType); })
+            .map(function(r){ return mask(r.name.split('?')[0].replace(/^https:\/\//, '')) + ' ' + (r.responseStatus || '?'); })
+            .filter(function(v, i, a){ return a.indexOf(v) === i; }).slice(-20).join(' | ');
+          return 'alamat ' + mask(location.pathname) + ' · data: ' + data + ' · tombol: ' + buttons + ' · tautan presensi: ' + links + ' · teks: ' + text;
         })();
     """
 
