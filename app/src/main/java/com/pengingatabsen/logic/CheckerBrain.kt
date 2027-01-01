@@ -10,7 +10,7 @@ enum class Probe {
     LOGGING_IN,
     /** Halaman/kartu belum selesai dimuat. */
     LOADING,
-    /** Halaman sudah termuat tapi belum login (kotak masa studi kosong), tanpa tulisan "Belum Ada Presensi". */
+    /** Halaman sudah termuat tapi belum login (data akun tidak tampil), tanpa tulisan "Belum Ada Presensi". */
     NOT_LOGGED,
     /** Seperti [NOT_LOGGED] tapi tertulis "Belum Ada Presensi" (halaman tanpa login juga menulis ini). */
     NOT_LOGGED_EMPTY,
@@ -60,6 +60,8 @@ sealed class Step {
         /** Penyebab gagal untuk notifikasi (null bila halaman terbaca). */
         val fail: FailReason? = null,
         val failCode: String? = null,
+        /** Kesimpulan dibaca dari kartu presensi sungguhan (bukan dari tulisan "Belum Ada Presensi"). */
+        val sawCard: Boolean = false,
     ) : Step()
 }
 
@@ -170,7 +172,7 @@ class CheckerBrain(
             Probe.DONE -> stable(STABLE_CARD, Outcome.DONE, "kartu: Berhasil Presensi")
             Probe.WAITING -> stable(STABLE_CARD, Outcome.WAITING, "kartu: Belum Jadwalnya")
             Probe.NO_CARD -> stable(STABLE_CARD, Outcome.WAITING, "belum ada kartu untuk matkul ini")
-            Probe.EMPTY -> stable(STABLE_EMPTY, Outcome.WAITING, "tanpa kartu: Belum Ada Presensi")
+            Probe.EMPTY -> stable(STABLE_EMPTY, Outcome.WAITING, "tanpa kartu: Belum Ada Presensi", sawCard = false)
             Probe.NO_TEXT -> unreadablePage(tick, STABLE_NO_TEXT, "halaman presensi tanpa kartu/tulisan")
             Probe.UNRECOGNIZED -> unreadablePage(tick, STABLE_UNRECOGNIZED, "halaman presensi termuat tapi tidak dikenali")
             Probe.NOT_LOGGED, Probe.NOT_LOGGED_EMPTY -> notLogged(tick)
@@ -195,8 +197,8 @@ class CheckerBrain(
         )
     }
 
-    private fun stable(needed: Int, outcome: Outcome, reason: String): Step =
-        if (streak >= needed) Step.Finish(outcome, reason) else Step.Wait
+    private fun stable(needed: Int, outcome: Outcome, reason: String, sawCard: Boolean = true): Step =
+        if (streak >= needed) Step.Finish(outcome, reason, sawCard = sawCard) else Step.Wait
 
     /**
      * Halaman presensi termuat tapi tanpa kartu maupun tulisan yang dikenal: tunggu lebih lama (daftar kartu

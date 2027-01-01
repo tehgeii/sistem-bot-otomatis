@@ -105,6 +105,9 @@ object OfficialSync {
             extractScript = SiadinScripts.CARD_TEXTS_SCRIPT,
         ) { DiagLog.add("sinkron kehadiran: $it") }
         val texts = cardTexts(result.extracted)
+        if (texts.isEmpty() && result.pageText != null && Graph.settings.claimNotice("krs|${java.time.LocalDate.now()}")) {
+            DiagLog.add("ISI HALAMAN KRS: ${result.pageText}")
+        }
         val found = absorb(context, texts)
         // KRS yang sama: apakah hari/jam kuliah di SiAdin berbeda dengan jadwal NgiBsen?
         com.pengingatabsen.alarm.Guards.checkScheduleChanges(context, texts)

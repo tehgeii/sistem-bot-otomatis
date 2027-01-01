@@ -59,8 +59,10 @@ data class CheckResult(
     /** Penyebab gagal & kodenya (untuk isi notifikasi); null bila halaman terbaca. */
     val fail: FailReason? = null,
     val failCode: String? = null,
-    /** Isi halaman (NIM disamarkan) bila tidak dikenali, untuk log diagnosis. */
+    /** Isi halaman SiAdin (data pribadi disamarkan) untuk log diagnosis. */
     val pageText: String? = null,
+    /** Hasil dibaca dari kartu presensi sungguhan (bukan dari tulisan "Belum Ada Presensi"). */
+    val sawCard: Boolean = false,
 )
 
 /** Cara WebView pengecek "digambar". */
@@ -363,11 +365,8 @@ object SiadinChecker {
                             step.layoutSuspect && !blocked,
                             if (blocked) FailReason.NO_ACCESS else step.fail,
                             step.failCode,
-                            if (step.fail == FailReason.UNRECOGNIZED && page != PageKind.UNTRUSTED) {
-                                webView.evalString(SiadinScripts.PAGE_TEXT_SCRIPT)
-                            } else {
-                                null
-                            },
+                            if (page == PageKind.TARGET) webView.evalString(SiadinScripts.PAGE_TEXT_SCRIPT) else null,
+                            step.sawCard,
                         )
                     }
                 }

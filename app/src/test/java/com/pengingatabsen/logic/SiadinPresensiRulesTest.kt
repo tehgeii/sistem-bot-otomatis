@@ -167,7 +167,7 @@ class SiadinPresensiRulesTest {
     @Test
     fun outsideMarkers() {
         listOf("Presensi Kuliah Online", "Masa studi: 4 th 1 bl", "Belum Ada Presensi", "SiAdin | Copyright © Udinus",
-            "KHS", "Jadwal Ujian", "KRS KHS Jadwal Ujian Presensi Online").forEach { assertTrue(it, SiadinPresensiRules.isOutsideCard(it)) }
+            "KHS", "Jadwal Ujian", "KRS KHS Jadwal Ujian Presensi Online", "A11.2023.12345", "contoh@mhs.dinus.ac.id").forEach { assertTrue(it, SiadinPresensiRules.isOutsideCard(it)) }
         listOf("KRIPTOGRAFI", "KDMK: A11.64501", "Belum Jadwalnya", "Realisasi RPS: Belum Dikonfirmasi", "09 October 2026",
             "21.43 %", "3 SKS", "SENIN 12.30-14.10 H.5.9", "Presensi Sekarang", "Berhasil Presensi", "TECHNOPRENEURSHIP 2 SKS",
             "• KAMIS 12.30-15.00 Kulino").forEach { assertFalse(it, SiadinPresensiRules.isOutsideCard(it)) }

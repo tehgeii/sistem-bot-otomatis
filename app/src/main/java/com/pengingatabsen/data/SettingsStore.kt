@@ -127,6 +127,8 @@ class SettingsStore(private val context: Context) {
         val LOGIN_FAILED_DAY = longPreferencesKey("login_failed_day")
         val LAST_CHECK = stringPreferencesKey("last_check")
         val SIADIN_STATUS = stringPreferencesKey("siadin_status")
+        /** Kartu presensi di tampilan SiAdin 2027 sudah pernah terbaca. */
+        val CARDS_PROVEN = booleanPreferencesKey("kartu_terbaca_2027")
         val READINESS_CHECK = booleanPreferencesKey("readiness_check")
         val READINESS_OK = booleanPreferencesKey("readiness_ok")
         val READINESS_TEXT = stringPreferencesKey("readiness_text")
@@ -398,6 +400,10 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setSiadinStatus(status: com.pengingatabsen.logic.SiadinStatus) =
         context.dataStore.edit { it[Keys.SIADIN_STATUS] = status.encode() }
+
+    suspend fun cardsProven(): Boolean = context.dataStore.data.first()[Keys.CARDS_PROVEN] == true
+
+    suspend fun setCardsProven() = context.dataStore.edit { it[Keys.CARDS_PROVEN] = true }
 
     suspend fun setLastCheck(text: String) = context.dataStore.edit { it[Keys.LAST_CHECK] = text }
 

@@ -79,6 +79,7 @@ class MainViewModel : ViewModel() {
         // Kartu KRS juga memuat persentase kehadiran resmi: sekalian disimpan.
         com.pengingatabsen.data.OfficialSync.absorb(Graph.appContext, texts)
         com.pengingatabsen.data.DiagLog.add("impor KRS: ${texts.size} kartu → ${parsed.size} jadwal (${result.state})")
+        if (texts.isEmpty()) result.pageText?.let { com.pengingatabsen.data.DiagLog.add("ISI HALAMAN KRS: $it") }
         krsImport.value = when {
             parsed.isNotEmpty() -> KrsImport.Ready(parsed, repo.newFromKrs(parsed))
             result.state == com.pengingatabsen.launch.PresensiState.LOGIN_FAILED ->

@@ -132,6 +132,17 @@ object SiadinFailure {
     }
 
     /**
+     * Pengaman menjelang tutup selama kartu presensi di tampilan SiAdin yang baru belum pernah terbaca: tulisan "Belum
+     * Ada Presensi" saja belum cukup untuk memastikan dosen memang tidak membuka presensi.
+     */
+    fun unprovenNotice(courseName: String): FailText = FailText(
+        "👀 Pastikan sendiri: $courseName",
+        "SiAdin masih menulis \"Belum Ada Presensi\". Tampilan SiAdin baru berganti dan NgiBsen belum pernah melihat " +
+            "kartu presensinya di sana.\n💡 Solusi: buka SiAdin sebentar sebelum presensi ditutup.\n" +
+            "Pengingat ini berhenti sendiri setelah kartu pertama terbaca.",
+    )
+
+    /**
      * Apakah "SiAdin tidak terbaca" pantas menggetarkan HP? Libur nasional: senyap (pengecekan tetap jalan). Selain itu
      * peringatan terakhir selalu bergetar, yang lain paling sering tiap [BUZZ_GAP_MINUTES] menit untuk semua matkul
      * ([lastBuzzMillis] dihapus begitu SiAdin terbaca lagi). Presensi yang sudah terlihat DIBUKA tidak memakai aturan

@@ -189,8 +189,19 @@ object PresensiCheck {
         store.setLastCheck("${Formatters.hm(LocalDateTime.now())} · ${course.name} · ${describe(state)}")
         DiagLog.add("HASIL ${course.name}: ${describe(state)} — ${result.detail}")
         saveStatus(course.name, result)
-        // Sekali sehari saja: isinya panjang, dan satu contoh sudah cukup untuk menyesuaikan pengecek.
-        if (result.pageText != null && store.claimNotice("halaman|$epochDay")) DiagLog.add("ISI HALAMAN SiAdin: ${result.pageText}")
+        // Contoh isi halaman untuk menyesuaikan pengecek: hanya selama tampilan baru belum terbukti terbaca atau saat
+        // tidak dikenali, dan sekali sehari per jenis (isinya panjang).
+        val proven = store.cardsProven()
+        val sample = if (result.sawCard) "kartu" else if (state == PresensiState.UNKNOWN) "gagal" else "kosong"
+        if (result.pageText != null && (!proven || result.fail == com.pengingatabsen.logic.FailReason.UNRECOGNIZED) &&
+            store.claimNotice("halaman|$epochDay|$sample")
+        ) {
+            DiagLog.add("ISI HALAMAN SiAdin ($sample): ${result.pageText}")
+        }
+        if (result.sawCard && !proven) {
+            store.setCardsProven()
+            DiagLog.add("kartu presensi di tampilan SiAdin baru terbaca")
+        }
         SiadinHealth.record(ctx, courseId, epochDay, result)
 
         // Baca ulang: pengguna mungkin sudah menekan tombol selama pengecekan berjalan.
@@ -208,8 +219,18 @@ object PresensiCheck {
         when (state) {
             PresensiState.WAITING -> {
                 store.setPresensiUnknownStreak(courseId, epochDay, 0)
-                DiagLog.add("notif: Menunggu presensi (senyap)")
-                Notifications.showReminder(ctx, course, record, final = false, waiting = true)
+                val holiday = com.pengingatabsen.logic.Holidays.national(java.time.LocalDate.ofEpochDay(epochDay))
+                if (type == EventType.FINAL && !proven && !result.sawCard && holiday == null) {
+                    DiagLog.add("notif: pastikan sendiri (kartu di tampilan baru belum pernah terbaca, getar)")
+                    Notifications.cancel(ctx, courseId)
+                    Notifications.showReminder(
+                        ctx, course, record, final = true, checkFailed = true,
+                        failNotice = com.pengingatabsen.logic.SiadinFailure.unprovenNotice(course.name),
+                    )
+                } else {
+                    DiagLog.add("notif: Menunggu presensi (senyap)")
+                    Notifications.showReminder(ctx, course, record, final = false, waiting = true)
+                }
             }
             PresensiState.DONE -> {
                 // SiAdin sudah menampilkan "Berhasil Presensi" untuk matkul ini (pengguna presensi sendiri,

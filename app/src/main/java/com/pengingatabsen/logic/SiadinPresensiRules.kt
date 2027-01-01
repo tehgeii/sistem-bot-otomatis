@@ -66,7 +66,7 @@ object SiadinPresensiRules {
 
     /**
      * Teks yang PASTI di luar kartu presensi/KRS (meniru `__outside` di launch/SiadinScripts.kt): judul halaman
-     * "Presensi Kuliah Online", kotak masa studi ("4 th 1 bl 9 hr"), "Belum Ada Presensi", footer "Copyright",
+     * "Presensi Kuliah Online", data akun (masa studi "4 th 1 bl 9 hr", NIM, email mahasiswa), "Belum Ada Presensi", footer "Copyright",
      * atau menu akademik (≥2 dari KRS/KHS/Jadwal Ujian/…, atau satu baris yang isinya hanya menu itu).
      */
     fun isOutsideCard(text: String): Boolean {
@@ -97,7 +97,11 @@ object SiadinPresensiRules {
         return lines.subList(from, to).joinToString("\n")
     }
 
-    private val OUTSIDE = Regex("presensi\\s*kuliah\\s*online|copyright|belum\\s*ada\\s*presensi|\\d+\\s*(th|bl|hr)\\b", RegexOption.IGNORE_CASE)
+    private val OUTSIDE = Regex(
+        "presensi\\s*kuliah\\s*online|copyright|belum\\s*ada\\s*presensi|\\d+\\s*(th|bl|hr)\\b|" +
+            "@mhs\\.dinus\\.ac\\.id|\\b[A-Z]\\d{2}\\.\\d{4}\\.\\d{4,}",
+        RegexOption.IGNORE_CASE,
+    )
     private val KDMK = Regex("kdmk", RegexOption.IGNORE_CASE)
     private val MENU = listOf("krs", "khs", "jadwal ujian", "daftar nilai", "matrikulasi", "semester antara", "presensi online")
 

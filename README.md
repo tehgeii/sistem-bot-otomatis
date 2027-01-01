@@ -1,6 +1,6 @@
 # NgiBsen UDINUS
 
-**Versi 3.4.1** · **NgiBsen** = pe**Ngi**ngat a**Bsen** — pengingat absen kuliah untuk mahasiswa UDINUS.
+**Versi 3.4.2** · **NgiBsen** = pe**Ngi**ngat a**Bsen** — pengingat absen kuliah untuk mahasiswa UDINUS.
 
 Aplikasi Android untuk mengingatkan absen kuliah **UDINUS** — lewat **Presensi Online SiAdin web**
 (disarankan, dengan login otomatis) atau aplikasi **Dinusverse (SiAdin Mobile)**.
@@ -325,6 +325,8 @@ sekarang** mengecek saat itu juga tanpa menunggu pengecekan berikutnya.
 - Pengecekan **tetap jalan tiap 1–2 menit**; begitu SiAdin pulih dan presensi dibuka, HP bergetar seperti biasa.
 - HP bergetar paling sering tiap **15 menit** selama gangguan (semua matkul digabung), plus peringatan terakhir
   sebelum jam tutup. Presensi yang sudah terlihat dibuka tetap diingatkan seperti biasa.
+- **👀 Pastikan sendiri**: menjelang tutup, HP bergetar sekali bila SiAdin masih menulis "Belum Ada Presensi" dan NgiBsen
+  belum pernah membaca kartu presensi di tampilan SiAdin 2027. Berhenti sendiri setelah kartu pertama terbaca.
 - Bila SiAdin tidak terbaca **sepanjang** jam kuliah, riwayat diberi catatan *"Tidak bisa dipastikan"* dan kamu diminta
   mengecek sendiri (bukan sekadar "tidak dibuka dosen").
 

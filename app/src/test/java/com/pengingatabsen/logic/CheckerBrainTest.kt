@@ -354,6 +354,8 @@ class CheckerBrainTest {
         assertEquals(FailReason.NO_CREDENTIALS, end(PageKind.TARGET, Probe.LOGIN_FORM, creds = false).fail)
         for (ok in listOf(Probe.WAITING, Probe.NO_CARD, Probe.EMPTY, Probe.BUTTON, Probe.DONE)) {
             assertEquals(null, end(PageKind.TARGET, ok).fail)
+            // "Belum Ada Presensi" bukan bukti bahwa kartu bisa dibaca.
+            assertEquals(ok != Probe.EMPTY, end(PageKind.TARGET, ok).sawCard)
         }
     }
 }
