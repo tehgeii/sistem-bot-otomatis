@@ -8,10 +8,16 @@ import com.pengingatabsen.data.AttendanceRecord
 import com.pengingatabsen.data.Course
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class MainViewModel : ViewModel() {
+    private companion object {
+        /** Lebih lama dari satu pengecekan penuh + menunggu giliran pengecekan lain. */
+        const val CHECK_NOW_TIMEOUT_MS = 200_000L
+    }
+
     private val repo = Graph.repository
     private val store = Graph.settings
 
@@ -78,6 +84,10 @@ class MainViewModel : ViewModel() {
             result.state == com.pengingatabsen.launch.PresensiState.LOGIN_FAILED ->
                 KrsImport.Failed("Login SiAdin ditolak. Perbarui NIM/password di Pengaturan → SiAdin web.")
             credentials == null -> KrsImport.Failed("Simpan NIM & password SiAdin dulu di Pengaturan → SiAdin web.")
+            result.fail != null -> KrsImport.Failed(
+                "KRS tidak terbaca. " + com.pengingatabsen.logic.SiadinFailure.cause(result.fail, result.failCode) +
+                    "\n\n💡 Solusi: " + com.pengingatabsen.logic.SiadinFailure.solution(result.fail),
+            )
             else -> KrsImport.Failed("KRS tidak terbaca (${result.detail.substringBefore(" |")}). Coba lagi sebentar lagi.")
         }
     }
@@ -90,6 +100,37 @@ class MainViewModel : ViewModel() {
     }
 
     fun closeKrs() { krsImport.value = KrsImport.Idle }
+
+    // ---------- Cek SiAdin sekarang (tombol di layar Hari ini) ----------
+
+    /** Kapan "Cek sekarang" ditekan; null bila tidak ada yang berjalan. Selesai = status SiAdin lebih baru dari ini. */
+    val checkingSince = kotlinx.coroutines.flow.MutableStateFlow<Long?>(null)
+
+    /** Cek matkul yang sedang berlangsung ([courseId]), atau cek kesiapan matkul berikutnya bila null. */
+    fun checkNow(courseId: Long?, epochDay: Long) = viewModelScope.launch {
+        if (checkingSince.value != null) return@launch
+        val since = System.currentTimeMillis()
+        checkingSince.value = since
+        val app = Graph.appContext
+        com.pengingatabsen.data.DiagLog.add("cek sekarang (ditekan pengguna)")
+        val course = courseId?.let { repo.course(it) }
+        if (course != null) {
+            // Alarm jam buka yang terlewat membuat kemunculan ini belum punya catatan; tanpa catatan pengecekan dilewati.
+            repo.markOccurrence(course, java.time.LocalDate.ofEpochDay(epochDay), com.pengingatabsen.data.RecordStatus.ACTIVE)
+        }
+        // Cadangan WorkManager membaca antreannya secara memblokir: jangan di thread utama.
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            if (course != null) {
+                com.pengingatabsen.alarm.PresensiCheck.start(app, course.id, epochDay, com.pengingatabsen.logic.EventType.REMIND)
+            } else {
+                com.pengingatabsen.alarm.PresensiCheck.startPreflight(app)
+            }
+        }
+        kotlinx.coroutines.withTimeoutOrNull(CHECK_NOW_TIMEOUT_MS) {
+            store.settings.first { (it.siadinStatus?.atMillis ?: 0L) >= since }
+        }
+        checkingSince.value = null
+    }
 
     // ---------- Kehadiran resmi SiAdin ----------
 

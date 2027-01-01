@@ -47,6 +47,11 @@ class SiadinFailureTest {
         assertFalse(down.text.contains("libur"))
         val newYear = Holidays.on(LocalDate.of(2027, 1, 1))
         assertTrue(SiadinFailure.notice(FailReason.SLOW, null, "X", newYear).text.contains("libur nasional: Tahun Baru Masehi"))
+        // Setiap penyebab selalu disertai solusinya.
+        for (r in FailReason.entries + null) {
+            assertTrue(SiadinFailure.notice(r, null, "X").text.contains("Solusi: ${SiadinFailure.solution(r)}"))
+        }
+        assertEquals(FailReason.entries.size, FailReason.entries.map { SiadinFailure.solution(it) }.toSet().size)
         // Setiap penyebab (dan tanpa penyebab) punya judul & penjelasan sendiri yang tidak kosong.
         val all = FailReason.entries.map { SiadinFailure.notice(it, null, "X") } + SiadinFailure.notice(null, null, "X")
         assertEquals(all.size, all.map { it.text }.toSet().size)

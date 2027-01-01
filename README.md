@@ -1,6 +1,6 @@
 # NgiBsen UDINUS
 
-**Versi 3.4** · **NgiBsen** = pe**Ngi**ngat a**Bsen** — pengingat absen kuliah untuk mahasiswa UDINUS.
+**Versi 3.4.1** · **NgiBsen** = pe**Ngi**ngat a**Bsen** — pengingat absen kuliah untuk mahasiswa UDINUS.
 
 Aplikasi Android untuk mengingatkan absen kuliah **UDINUS** — lewat **Presensi Online SiAdin web**
 (disarankan, dengan login otomatis) atau aplikasi **Dinusverse (SiAdin Mobile)**.
@@ -307,17 +307,20 @@ tetap jalan, jadi tidak terlewat.
 
 ## Kalau SiAdin tidak terbaca
 
-Notifikasinya menyebutkan **penyebabnya**, jadi jelas harus berbuat apa:
+Notifikasinya menyebutkan **penyebab dan solusinya**:
 
-| Notifikasi | Artinya |
-|---|---|
-| 🛠 **SiAdin sedang gangguan** (HTTP 503, dll.) | Server kampus tidak menjawab — bukan salah HP atau akunmu. Tunggu saja. |
-| 📡 **HP tidak ada internet** / **Jaringan tanpa internet** | Nyalakan Wi-Fi/data, atau login dulu ke Wi-Fi kampus. |
-| 🔒 **Koneksi aman SiAdin bermasalah** | Sertifikat SiAdin tidak bisa dipercaya; NIM/password tidak dikirim. Pastikan tanggal & jam HP benar. |
-| 🐢 **SiAdin lambat** | Halaman tidak selesai dimuat. |
-| **Login SiAdin ditolak** | NIM/password berubah → perbarui di Pengaturan. |
-| 🧩 **Tampilan SiAdin berubah** | Halamannya terbuka tapi isinya tidak dikenali, jadi presensi tidak bisa dipantau otomatis. Cek sendiri saat kuliah. |
-| **Cek presensi** | Login ulang belum berhasil → tap untuk cek manual. |
+| Notifikasi | Penyebab | Solusi |
+|---|---|---|
+| 📡 **HP tidak ada internet** | HP tidak tersambung jaringan. | Nyalakan Wi-Fi atau data seluler. |
+| 📡 **Jaringan tanpa internet** | Tersambung, tapi tanpa akses internet (mis. Wi-Fi kampus belum login). | Login dulu ke Wi-Fi-nya, atau pindah ke data seluler. |
+| 🛠 **SiAdin sedang gangguan** (HTTP 503, dll.) | Server kampus tidak menjawab, bukan salah HP atau akunmu. | Tunggu pulih; bila presensi sudah dibuka, coba Dinusverse atau kabari dosen. |
+| 🔒 **Koneksi aman SiAdin bermasalah** | Sertifikat tidak bisa dipercaya; NIM/password tidak dikirim. | Atur tanggal & jam HP ke otomatis, coba jaringan lain. |
+| 🐢 **SiAdin lambat** | Halaman tidak selesai dimuat. | Pindah jaringan, atau buka SiAdin sendiri. |
+| 🔑 **Login SiAdin ditolak** / **belum disimpan** / **login ulang belum berhasil** | Masalah login. | Coba login di SiAdin, lalu perbarui NIM/password di Pengaturan → SiAdin web. |
+| 🧩 **Tampilan SiAdin berubah** | Halamannya terbuka tapi isinya tidak dikenali. | Presensi sendiri dulu, pasang versi NgiBsen terbaru bila sudah ada. |
+
+Layar **Hari ini** menampilkan hasil pengecekan terakhir (🟢 terbaca, atau penyebab & solusinya). Tombol **🔄 Cek SiAdin
+sekarang** mengecek saat itu juga tanpa menunggu pengecekan berikutnya.
 
 - Pengecekan **tetap jalan tiap 1–2 menit**; begitu SiAdin pulih dan presensi dibuka, HP bergetar seperti biasa.
 - HP bergetar paling sering tiap **15 menit** selama gangguan (semua matkul digabung), plus peringatan terakhir
@@ -538,7 +541,7 @@ app/src/main/java/com/pengingatabsen/
 ├── data/                   Room (Course, AttendanceRecord), DataStore, enkripsi token, Repository
 ├── logic/                  Logika murni & teruji: ScheduleMath (alarm, kelas pengganti), CheckerBrain
 │                           (otak pengecek SiAdin), TodayPlan, Readiness, Allowance (jatah tidak hadir),
-│                           BackupCodec, HistoryExport, LayoutWatch, SiadinFailure (penyebab gagal),
+│                           BackupCodec, HistoryExport, LayoutWatch, SiadinFailure (penyebab & solusi),
 │                           Holidays (libur nasional), AppUpdate, Formatters
 ├── alarm/                  AlarmScheduler, receiver alarm/aksi/boot, notifikasi, izin
 ├── launch/                 Buka target (LaunchTargetActivity), browser mini SiAdin + login otomatis

@@ -432,7 +432,8 @@ class SetupViewModel : ViewModel() {
                 com.pengingatabsen.launch.PresensiState.DONE -> "✅ terbaca: \"Berhasil Presensi\""
                 com.pengingatabsen.launch.PresensiState.LOGIN_FAILED -> "❌ login ditolak SiAdin — cek NIM/password"
                 com.pengingatabsen.launch.PresensiState.UNKNOWN ->
-                    "⚠️ gagal membaca — ${com.pengingatabsen.logic.SiadinFailure.describe(result.fail, result.failCode)}"
+                    "⚠️ gagal membaca — ${com.pengingatabsen.logic.SiadinFailure.cause(result.fail, result.failCode)}" +
+                        "\n💡 Solusi: ${com.pengingatabsen.logic.SiadinFailure.solution(result.fail)}"
             }
             lines += "\n$label: $meaning\nDetail: ${result.detail}"
         }

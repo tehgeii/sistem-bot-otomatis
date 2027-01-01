@@ -111,6 +111,9 @@ object OfficialSync {
         return when {
             found.isNotEmpty() -> "${found.size} matkul diperbarui dari SiAdin."
             result.state == PresensiState.LOGIN_FAILED -> "Login SiAdin ditolak. Perbarui NIM/password."
+            result.fail != null ->
+                "Kehadiran resmi tidak terbaca: ${com.pengingatabsen.logic.SiadinFailure.describe(result.fail, result.failCode)}. " +
+                    com.pengingatabsen.logic.SiadinFailure.solution(result.fail)
             else -> "Kehadiran resmi tidak terbaca (${result.detail.substringBefore(" |")}). Coba lagi nanti."
         }
     }

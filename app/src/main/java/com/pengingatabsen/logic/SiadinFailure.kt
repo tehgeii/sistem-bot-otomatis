@@ -75,34 +75,60 @@ object SiadinFailure {
         }
     }
 
-    /** Judul & isi notifikasi "SiAdin tidak terbaca" untuk [courseName]. */
-    fun notice(reason: FailReason?, code: String?, courseName: String, holiday: Holiday? = null): FailText {
+    fun title(reason: FailReason?): String = when (reason) {
+        FailReason.NO_INTERNET -> "📡 HP tidak ada internet"
+        FailReason.NO_ACCESS -> "📡 Jaringan tanpa internet"
+        FailReason.SERVER_DOWN -> "🛠 SiAdin sedang gangguan"
+        FailReason.CERTIFICATE -> "🔒 Koneksi aman SiAdin bermasalah"
+        FailReason.SLOW -> "🐢 SiAdin lambat"
+        FailReason.NOT_LOGGED -> "🔑 Login ulang SiAdin belum berhasil"
+        FailReason.NO_CREDENTIALS -> "🔑 Login SiAdin belum disimpan"
+        FailReason.LOGIN_REJECTED -> "🔑 Login SiAdin ditolak"
+        FailReason.UNRECOGNIZED -> "🧩 Tampilan SiAdin berubah"
+        null -> "⚠️ SiAdin tidak terbaca"
+    }
+
+    /** Apa yang terjadi, dengan [code] teknisnya bila ada. */
+    fun cause(reason: FailReason?, code: String? = null): String {
         val kode = code?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
-        val again = "Dicek lagi otomatis tiap 1–2 menit."
-        val (title, text) = when (reason) {
-            FailReason.NO_INTERNET -> "📡 HP tidak ada internet" to
-                "Presensi belum bisa dicek. Nyalakan Wi-Fi atau data seluler. $again"
-            FailReason.NO_ACCESS -> "📡 Jaringan tanpa internet" to
-                "HP tersambung, tapi jaringannya tidak punya akses internet (mis. Wi-Fi kampus belum login). $again"
-            FailReason.SERVER_DOWN -> "🛠 SiAdin sedang gangguan" to
-                "Server SiAdin tidak menjawab dengan benar$kode — bukan salah HP atau akunmu. $again"
-            FailReason.CERTIFICATE -> "🔒 Koneksi aman SiAdin bermasalah" to
-                "Demi keamanan NIM/password tidak dikirim$kode. Pastikan tanggal & jam HP benar. $again"
-            FailReason.SLOW -> "🐢 SiAdin lambat" to
-                "Halaman presensi tidak selesai dimuat. $again Tap untuk cek manual."
-            FailReason.NOT_LOGGED -> "Cek presensi" to
-                "Login ulang ke SiAdin belum berhasil. $again Tap untuk login manual."
-            FailReason.NO_CREDENTIALS -> "Cek presensi" to
-                "SiAdin minta login, tapi NIM/password belum disimpan. Tap untuk login manual."
-            FailReason.LOGIN_REJECTED -> "Login SiAdin ditolak" to
-                "NIM/password mungkin berubah — perbarui di Pengaturan → SiAdin web. Tap untuk login manual."
-            FailReason.UNRECOGNIZED -> "🧩 Tampilan SiAdin berubah" to
-                "Halamannya terbuka, tapi isinya tidak dikenali NgiBsen$kode — presensi tidak bisa dipantau otomatis. " +
-                "Tap untuk cek manual."
-            null -> "Cek presensi" to "SiAdin tidak bisa dicek otomatis (internet/login). Tap untuk cek manual."
+        return when (reason) {
+            FailReason.NO_INTERNET -> "HP tidak tersambung ke jaringan mana pun."
+            FailReason.NO_ACCESS -> "HP tersambung, tapi jaringannya tidak punya akses internet$kode."
+            FailReason.SERVER_DOWN -> "Server SiAdin tidak menjawab dengan benar$kode — bukan salah HP atau akunmu."
+            FailReason.CERTIFICATE -> "Sertifikat SiAdin tidak bisa dipercaya$kode, jadi NIM/password tidak dikirim."
+            FailReason.SLOW -> "Halaman presensi tidak selesai dimuat."
+            FailReason.NOT_LOGGED -> "Sesi SiAdin habis dan login ulang otomatis belum berhasil."
+            FailReason.NO_CREDENTIALS -> "SiAdin minta login, tapi NIM/password belum disimpan."
+            FailReason.LOGIN_REJECTED -> "SiAdin menolak NIM/password yang tersimpan."
+            FailReason.UNRECOGNIZED ->
+                "Halamannya terbuka, tapi isinya tidak dikenali$kode, jadi presensi tidak bisa dipantau otomatis."
+            null -> "Penyebabnya tidak diketahui."
         }
-        val note = holiday?.let { "\n${it.label()} — kemungkinan memang tidak ada kuliah." }.orEmpty()
-        return FailText("$title: $courseName", text + note)
+    }
+
+    /** Apa yang bisa dilakukan pengguna. */
+    fun solution(reason: FailReason?): String = when (reason) {
+        FailReason.NO_INTERNET -> "Nyalakan Wi-Fi atau data seluler."
+        FailReason.NO_ACCESS -> "Login dulu ke Wi-Fi-nya lewat browser, atau pindah ke data seluler."
+        FailReason.SERVER_DOWN -> "Tunggu sampai SiAdin pulih. Bila dosen sudah membuka presensi, coba lewat Dinusverse atau kabari dosen."
+        FailReason.CERTIFICATE -> "Atur tanggal & jam HP ke otomatis, lalu coba jaringan lain."
+        FailReason.SLOW -> "Pindah jaringan (Wi-Fi ↔ data seluler), atau buka SiAdin sendiri."
+        FailReason.NOT_LOGGED -> "Buka SiAdin dan login sekali. Bila terulang, simpan ulang NIM/password di Pengaturan → SiAdin web."
+        FailReason.NO_CREDENTIALS -> "Simpan NIM/password di Pengaturan → SiAdin web."
+        FailReason.LOGIN_REJECTED -> "Coba login di SiAdin. Bila password sudah diganti, perbarui di Pengaturan → SiAdin web."
+        FailReason.UNRECOGNIZED -> "Buka SiAdin dan presensi sendiri dulu, lalu pasang versi NgiBsen terbaru bila sudah ada."
+        null -> "Buka SiAdin untuk cek sendiri."
+    }
+
+    /** Judul & isi notifikasi "SiAdin tidak terbaca" untuk [courseName]: penyebab, solusi, lalu keterangan. */
+    fun notice(reason: FailReason?, code: String?, courseName: String, holiday: Holiday? = null): FailText {
+        val lines = listOfNotNull(
+            cause(reason, code),
+            "💡 Solusi: ${solution(reason)}",
+            holiday?.let { "${it.label()} — kemungkinan memang tidak ada kuliah." },
+            "Dicek lagi otomatis. Tap untuk membuka SiAdin.",
+        )
+        return FailText("${title(reason)}: $courseName", lines.joinToString("\n"))
     }
 
     /**

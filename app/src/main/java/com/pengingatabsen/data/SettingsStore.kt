@@ -44,6 +44,8 @@ data class AppSettings(
     val weeklySummary: Boolean = true,
     /** Catatan pengecekan SiAdin terakhir, mis. "10.14 · Pemrograman Sisi Klien · presensi DIBUKA". */
     val lastCheck: String? = null,
+    /** Hasil pengecekan SiAdin terakhir (layar Hari ini). */
+    val siadinStatus: com.pengingatabsen.logic.SiadinStatus? = null,
     /** Cek kesiapan otomatis ±30 menit sebelum kuliah pertama tiap hari. */
     val readinessCheck: Boolean = true,
     /** Hasil cek kesiapan terakhir: true = siap, false = ada masalah, null = belum pernah. */
@@ -124,6 +126,7 @@ class SettingsStore(private val context: Context) {
         /** Hari (epoch day) notifikasi "login gagal" terakhir ditampilkan. */
         val LOGIN_FAILED_DAY = longPreferencesKey("login_failed_day")
         val LAST_CHECK = stringPreferencesKey("last_check")
+        val SIADIN_STATUS = stringPreferencesKey("siadin_status")
         val READINESS_CHECK = booleanPreferencesKey("readiness_check")
         val READINESS_OK = booleanPreferencesKey("readiness_ok")
         val READINESS_TEXT = stringPreferencesKey("readiness_text")
@@ -247,6 +250,7 @@ class SettingsStore(private val context: Context) {
         lastCheckDelaySec = this[Keys.LAST_CHECK_DELAY],
         weeklySummary = this[Keys.WEEKLY_SUMMARY] ?: true,
         lastCheck = this[Keys.LAST_CHECK],
+        siadinStatus = com.pengingatabsen.logic.SiadinStatus.decode(this[Keys.SIADIN_STATUS]),
         readinessCheck = this[Keys.READINESS_CHECK] ?: true,
         readinessOk = this[Keys.READINESS_OK],
         readinessText = this[Keys.READINESS_TEXT],
@@ -391,6 +395,9 @@ class SettingsStore(private val context: Context) {
     /** Buang entri "courseId:epochDay" yang lebih tua dari 7 hari sebelum [epochDay]. */
     private fun recent(set: Set<String>?, epochDay: Long): Set<String> =
         (set ?: emptySet()).filter { (it.substringAfter(':').toLongOrNull() ?: 0L) >= epochDay - 7 }.toSet()
+
+    suspend fun setSiadinStatus(status: com.pengingatabsen.logic.SiadinStatus) =
+        context.dataStore.edit { it[Keys.SIADIN_STATUS] = status.encode() }
 
     suspend fun setLastCheck(text: String) = context.dataStore.edit { it[Keys.LAST_CHECK] = text }
 

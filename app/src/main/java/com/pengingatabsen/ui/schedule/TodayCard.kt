@@ -31,13 +31,18 @@ import com.pengingatabsen.launch.LaunchTargetActivity
 import com.pengingatabsen.logic.Formatters
 import com.pengingatabsen.logic.Readiness
 import com.pengingatabsen.logic.ScheduleMath
+import com.pengingatabsen.logic.SiadinFailure
+import com.pengingatabsen.logic.SiadinStatus
 import com.pengingatabsen.logic.TodayCourse
 import com.pengingatabsen.logic.TodayItem
 import com.pengingatabsen.logic.TodayPlan
 import com.pengingatabsen.logic.TodayState
 import com.pengingatabsen.ui.MainViewModel
 import kotlinx.coroutines.delay
+import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.ZoneId
 
 /**
  * Layar "Hari ini" (di atas daftar jadwal): matkul hari ini dengan status langsung, hitung mundur, dan tombol
@@ -50,6 +55,7 @@ fun TodayCard(vm: MainViewModel, onOpenSettings: () -> Unit) {
     val history by vm.history.collectAsState()
     val settings by vm.settings.collectAsState()
     val missed by vm.missedAlarms.collectAsState()
+    val checking by vm.checkingSince.collectAsState()
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -108,6 +114,14 @@ fun TodayCard(vm: MainViewModel, onOpenSettings: () -> Unit) {
                 )
             }
 
+            if (smart) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.15f))
+                SiadinStatusRow(settings?.siadinStatus, now.toLocalDate(), checking != null) {
+                    val current = view.items.firstOrNull { it.state == TodayState.OPEN || it.state == TodayState.WAITING }
+                    vm.checkNow(current?.courseId, current?.epochDay ?: 0L)
+                }
+            }
+
             // Kesiapan & alarm terlewat: hanya bila relevan, tap → Pengaturan.
             val readinessText = settings?.readinessText
             if (smart && readinessText != null) {
@@ -128,6 +142,34 @@ fun TodayCard(vm: MainViewModel, onOpenSettings: () -> Unit) {
             if ((smart && settings?.readinessOk == false) || missed.isNotEmpty()) {
                 OutlinedButton(onClick = onOpenSettings) { Text("Perbaiki di Pengaturan") }
             }
+        }
+    }
+}
+
+/** Hasil pengecekan SiAdin terakhir hari ini: terbaca / gagal beserta penyebab & solusinya, dan tombol cek langsung. */
+@Composable
+private fun SiadinStatusRow(status: SiadinStatus?, today: LocalDate, checking: Boolean, onCheck: () -> Unit) {
+    val at = status?.let { LocalDateTime.ofInstant(Instant.ofEpochMilli(it.atMillis), ZoneId.systemDefault()) }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        when {
+            status == null || at == null || at.toLocalDate() != today ->
+                Text("SiAdin belum dicek hari ini", style = MaterialTheme.typography.bodyMedium)
+            status.ok -> Text(
+                "🟢 SiAdin terbaca ${Formatters.hm(at)} · ${status.course}: ${status.result}",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            else -> {
+                Text(
+                    "${SiadinFailure.title(status.reason)} · ${Formatters.hm(at)}",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                Text(SiadinFailure.cause(status.reason, status.code), style = MaterialTheme.typography.bodySmall)
+                Text("💡 Solusi: ${SiadinFailure.solution(status.reason)}", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        OutlinedButton(onClick = onCheck, enabled = !checking, modifier = Modifier.fillMaxWidth()) {
+            Text(if (checking) "Mengecek SiAdin… (bisa sampai ±1 menit)" else "🔄 Cek SiAdin sekarang")
         }
     }
 }

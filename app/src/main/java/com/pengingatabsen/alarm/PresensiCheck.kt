@@ -75,6 +75,7 @@ object PresensiCheck {
             extractScript = com.pengingatabsen.launch.SiadinScripts.CARD_TEXTS_SCRIPT,
         ) { DiagLog.add("kesiapan ${course.name}: $it") }
         DiagLog.add("kesiapan HASIL ${course.name}: ${result.state} — ${result.detail}")
+        saveStatus(course.name, result)
         // Persentase resmi di kartu hari ini (tanpa kuota tambahan) = angka "sebelum presensi" hari ini.
         val preflightCards = com.pengingatabsen.data.OfficialSync.cardTexts(result.extracted)
         com.pengingatabsen.data.OfficialSync.absorb(ctx, preflightCards)
@@ -187,6 +188,7 @@ object PresensiCheck {
         // Catatan diagnosis (tampil di Pengaturan): kapan cek terakhir, matkul apa, hasilnya apa.
         store.setLastCheck("${Formatters.hm(LocalDateTime.now())} · ${course.name} · ${describe(state)}")
         DiagLog.add("HASIL ${course.name}: ${describe(state)} — ${result.detail}")
+        saveStatus(course.name, result)
         // Sekali sehari saja: isinya panjang, dan satu contoh sudah cukup untuk menyesuaikan pengecek.
         if (result.pageText != null && store.claimNotice("halaman|$epochDay")) DiagLog.add("ISI HALAMAN SiAdin: ${result.pageText}")
         SiadinHealth.record(ctx, courseId, epochDay, result)
@@ -295,6 +297,21 @@ object PresensiCheck {
             }
         }
         NextCourseWidget.updateAll(ctx)
+    }
+
+    /** Hasil terakhir untuk layar Hari ini (beserta penyebab bila gagal). */
+    private suspend fun saveStatus(courseName: String, result: com.pengingatabsen.launch.CheckResult) {
+        val ok = result.state == PresensiState.WAITING || result.state == PresensiState.OPEN || result.state == PresensiState.DONE
+        Graph.settings.setSiadinStatus(
+            com.pengingatabsen.logic.SiadinStatus(
+                atMillis = System.currentTimeMillis(),
+                course = courseName,
+                ok = ok,
+                result = describe(result.state),
+                reason = if (ok) null else result.fail,
+                code = if (ok) null else result.failCode,
+            ),
+        )
     }
 
     private fun describe(state: PresensiState) = when (state) {
