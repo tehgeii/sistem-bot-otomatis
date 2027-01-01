@@ -35,6 +35,7 @@ class PresensiCheckService : Service() {
             ?: EventType.REMIND
         val startedAt = intent?.getLongExtra(KEY_STARTED_AT, 0L) ?: 0L
         val key = "$courseId:$epochDay"
+        CheckWakeLock.hold(this)
 
         // Wajib segera: Android menghentikan paksa service yang tidak memanggil startForeground.
         // Bila sistem menolak (pembatasan latar belakang), jangan crash: pindah ke cadangan WorkManager.
@@ -53,7 +54,10 @@ class PresensiCheckService : Service() {
             if (courseId >= 0 || courseId == PresensiCheck.PREFLIGHT_ID) {
                 Thread { PresensiCheckWorker.enqueue(app, courseId, epochDay, type, startedAt) }.start()
             }
-            if (running.isEmpty()) stopSelf()
+            if (running.isEmpty()) {
+                CheckWakeLock.release()
+                stopSelf()
+            }
             return START_NOT_STICKY
         }
 
@@ -95,6 +99,7 @@ class PresensiCheckService : Service() {
 
     private fun stopIfIdle() {
         if (running.isEmpty()) {
+            CheckWakeLock.release()
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             stopSelf()
         }
@@ -102,6 +107,7 @@ class PresensiCheckService : Service() {
 
     override fun onDestroy() {
         scope.cancel()
+        CheckWakeLock.release()
         super.onDestroy()
     }
 

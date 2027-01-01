@@ -31,6 +31,7 @@ object PresensiCheck {
     fun startPreflight(context: Context) {
         val app = context.applicationContext
         val now = System.currentTimeMillis()
+        CheckWakeLock.hold(app)
         val started = runCatching {
             ContextCompat.startForegroundService(app, PresensiCheckService.intent(app, PREFLIGHT_ID, 0L, EventType.REMIND, now))
         }
@@ -59,13 +60,7 @@ object PresensiCheck {
         val label = "${course.name} ${Formatters.hm(occ.open)}"
         DiagLog.add("kesiapan: cek untuk $label")
 
-        val problems = mutableListOf<String>()
-        val notificationsOn = Permissions.notificationsGranted(ctx) &&
-            androidx.core.app.NotificationManagerCompat.from(ctx).areNotificationsEnabled()
-        if (!notificationsOn) problems += "notifikasi NgiBsen mati"
-        if (!Permissions.exactAlarmGranted(ctx)) problems += "izin alarm tepat waktu belum ada"
-        if (!Permissions.batteryUnrestricted(ctx)) problems += "optimasi baterai masih aktif"
-        if (settings.fullScreenAlert && !Notifications.canUseFullScreen(ctx)) problems += "izin layar penuh belum ada"
+        val problems = deviceProblems(ctx, settings).toMutableList()
 
         val result = SiadinChecker.check(
             ctx,
@@ -104,6 +99,25 @@ object PresensiCheck {
         NextCourseWidget.updateAll(ctx)
     }
 
+    /** Izin & pengaturan HP yang bisa membuat pengingat telat atau tidak terasa. */
+    private fun deviceProblems(ctx: Context, settings: com.pengingatabsen.data.AppSettings): List<String> = buildList {
+        val notificationsOn = Permissions.notificationsGranted(ctx) &&
+            androidx.core.app.NotificationManagerCompat.from(ctx).areNotificationsEnabled()
+        if (!notificationsOn) add("notifikasi NgiBsen mati")
+        if (!Permissions.exactAlarmGranted(ctx)) add("izin alarm tepat waktu belum ada")
+        if (!Permissions.batteryUnrestricted(ctx)) add("optimasi baterai masih aktif")
+        if (settings.fullScreenAlert && !Notifications.canUseFullScreen(ctx)) add("izin layar penuh belum ada")
+    }
+
+    /** SiAdin terbaca lagi: cek kesiapan pagi yang gagal (mis. Wi-Fi belum tersambung) tidak dibiarkan tampil seharian. */
+    private suspend fun refreshReadiness(ctx: Context, settings: com.pengingatabsen.data.AppSettings) {
+        if (settings.readinessOk != false) return
+        val left = deviceProblems(ctx, settings)
+        val time = Formatters.hm(LocalDateTime.now())
+        Graph.settings.setReadiness(left.isEmpty(), "$time · " + if (left.isEmpty()) "SiAdin sudah terbaca" else left.joinToString("; "))
+        if (left.isEmpty()) Notifications.cancelId(ctx, Notifications.READINESS_ID)
+    }
+
     /**
      * Alarm jam buka yang pernah dipasang tapi tidak pernah berbunyi (HP mati / NgiBsen ditahan sistem).
      * Diberitahukan sekali per kemunculan. Mengembalikan semua yang terlewat (untuk layar Hari ini).
@@ -132,6 +146,8 @@ object PresensiCheck {
     fun start(context: Context, courseId: Long, epochDay: Long, type: EventType) {
         val app = context.applicationContext
         val now = System.currentTimeMillis()
+        // Sejak alarm berbunyi sampai service berjalan HP juga tidak boleh tertidur lagi.
+        CheckWakeLock.hold(app)
         val started = runCatching {
             ContextCompat.startForegroundService(app, PresensiCheckService.intent(app, courseId, epochDay, type, now))
         }
@@ -162,6 +178,8 @@ object PresensiCheck {
         val uid = android.os.Process.myUid()
         val rxBefore = android.net.TrafficStats.getUidRxBytes(uid)
         val txBefore = android.net.TrafficStats.getUidTxBytes(uid)
+        // elapsedRealtime ikut berjalan saat HP tidur, jadi lamanya di log = lama yang sebenarnya.
+        val checkStart = android.os.SystemClock.elapsedRealtime()
         val result = SiadinChecker.check(
             ctx,
             settings.deepLink ?: TargetApps.SIADIN_PRESENSI_URL,
@@ -171,6 +189,7 @@ object PresensiCheck {
             extractScript = com.pengingatabsen.launch.SiadinScripts.CARD_TEXTS_SCRIPT,
         ) { DiagLog.add("cek ${course.name}: $it") }
         val state = result.state
+        val checkSeconds = (android.os.SystemClock.elapsedRealtime() - checkStart) / 1000
         // Kehadiran resmi: angka SEBELUM pengecekan ini diingat untuk memastikan presensi tercatat.
         val officialBefore = store.officialSnapshots()[course.name]?.percent
         val cardTexts = com.pengingatabsen.data.OfficialSync.cardTexts(result.extracted)
@@ -187,8 +206,9 @@ object PresensiCheck {
         }
         // Catatan diagnosis (tampil di Pengaturan): kapan cek terakhir, matkul apa, hasilnya apa.
         store.setLastCheck("${Formatters.hm(LocalDateTime.now())} · ${course.name} · ${describe(state)}")
-        DiagLog.add("HASIL ${course.name}: ${describe(state)} — ${result.detail}")
+        DiagLog.add("HASIL ${course.name} (${checkSeconds} dtk): ${describe(state)} — ${result.detail}")
         saveStatus(course.name, result)
+        if (state == PresensiState.WAITING || state == PresensiState.OPEN || state == PresensiState.DONE) refreshReadiness(ctx, settings)
         // Contoh isi halaman untuk menyesuaikan pengecek: hanya selama tampilan baru belum terbukti terbaca atau saat
         // tidak dikenali, dan sekali sehari per jenis (isinya panjang).
         val proven = store.cardsProven()

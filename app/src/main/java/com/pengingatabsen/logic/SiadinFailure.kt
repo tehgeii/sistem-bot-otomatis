@@ -56,14 +56,15 @@ object SiadinFailure {
     }
 
     /**
-     * Permintaan data presensi yang dikirim halaman SiAdin sendiri. Bila ini gagal, tulisan "Belum Ada Presensi" tidak
+     * Permintaan data presensi yang dikirim halaman SiAdin sendiri (1 Jan 2027: `get-krs-online`; versi `-matr` & `-sa`
+     * untuk matrikulasi/semester antara tidak dihitung). Bila ini gagal, tulisan "Belum Ada Presensi" tidak
      * bisa dipercaya. Berkas tampilan & pemuatan awal Next.js (`_rsc`) tidak dihitung.
      */
     fun isPresensiData(url: String?): Boolean {
         if (!SiadinUrls.isCampusUrl(url)) return false
         val u = url.orEmpty().lowercase()
         val path = u.substringAfter("://").substringAfter('/', "").substringBefore('?')
-        return !path.startsWith("_next/") && "_rsc=" !in u && Regex("presensi|absen").containsMatchIn(path)
+        return !path.startsWith("_next/") && "_rsc=" !in u && Regex("presensi|absen|krs-online/?$").containsMatchIn(path)
     }
 
     /** Sertifikat ditolak. Wi-Fi yang minta login sering "menyamar" dengan sertifikatnya sendiri → bukan salah SiAdin. */
@@ -148,8 +149,8 @@ object SiadinFailure {
      */
     fun unprovenNotice(courseName: String): FailText = FailText(
         "👀 Pastikan sendiri: $courseName",
-        "SiAdin masih menulis \"Belum Ada Presensi\". Tampilan SiAdin baru berganti dan NgiBsen belum pernah melihat " +
-            "kartu presensinya di sana.\n💡 Solusi: buka SiAdin sebentar sebelum presensi ditutup.\n" +
+        "SiAdin masih menulis \"Belum Ada Presensi\". SiAdin baru diperbarui kampus dan NgiBsen belum pernah melihat " +
+            "kartu presensinya sejak itu.\n💡 Solusi: buka SiAdin sebentar sebelum presensi ditutup.\n" +
             "Pengingat ini berhenti sendiri setelah kartu pertama terbaca.",
     )
 

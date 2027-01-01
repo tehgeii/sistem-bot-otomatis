@@ -19,6 +19,8 @@
     <!-- Pengecekan presensi di latar: foreground service singkat "Mengecek presensi SiAdin…" yang dimulai
          tepat saat alarm berbunyi (tidak ditunda penghemat baterai); WorkManager hanya sebagai cadangan -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- HP tetap bangun selama pengecekan SiAdin (beberapa detik). -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <!-- Layar penuh "Presensi sudah dibuka!" (seperti alarm) -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />

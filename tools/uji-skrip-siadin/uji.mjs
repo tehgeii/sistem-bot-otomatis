@@ -89,12 +89,14 @@ const loginBaru = (busy = false) => `<!doctype html><html lang="id"><body><main>
 const asing = (isi = '', akun = false) => `<!doctype html><html><body><aside>Beranda Akademik Keuangan Layanan</aside><main><h1>Presensi</h1>
   ${akun ? '<p>BUDI DATA PRATAMA</p><p>A11.2023.12345</p><p>budi@contoh.ac.id</p>' : ''}<p>Daftar kelas yang kamu ikuti pada semester ini beserta jadwal dan ruangannya ada di bawah.</p>
   ${isi}<button>Hadir di kelas</button><a href="/akademik/presensi-baru">Presensi</a></main></body></html>`;
-// Tampilan baru sesudah login (log HP 1 Jan 2027): menu samping berikon teks, nama/NIM/email, tanpa kotak masa studi.
-const baru = (isi, { akun = true, main = 'main' } = {}) => `<!doctype html><html lang="id"><body><div>
+// Halaman sesudah login menurut log HP 1 Jan 2027: menu samping berikon teks, nama/NIM/email, kotak masa studi TANPA angka.
+const baru = (isi, { akun = true, main = 'div' } = {}) => `<!doctype html><html lang="id"><body><div>
   <div><b>SiAdin</b>${akun ? '<p>BUDI DATA PRATAMA</p><p>A11.2023.12345</p><p>111202312345@mhs.dinus.ac.id</p>' : ''}
     <ul><li><i>dashboard</i> Dashboard</li><li><i>school</i> Akademik</li><li><i>badge</i> Biodata</li><li><i>payments</i> Keuangan</li>
-    <li><i>folder_open</i> Dokumen</li><li><i>receipt_long</i> Tugas Akhir</li></ul></div>
-  <${main}><h1>Presensi Online</h1>${isi}</${main}><footer>Copyright © Universitas Dian Nuswantoro</footer></div></body></html>`;
+    <li><i>folder_open</i> Dokumen</li><li><i>receipt_long</i> Tugas Akhir</li><li><i>other_admission</i> Lainnya</li><li><i>logout</i> Keluar</li></ul></div>
+  <${main}><div><p>Akademik</p><p>th</p><p>bl</p><p>hr</p></div><button>arrow_back</button><button>menu</button>${isi}</${main}>
+  <div>SiAdin | Copyright © Udinus 2008 - 2027 All rights reserved</div></div></body></html>`;
+const KOSONG = '<div><i>person_check</i><p>Belum Ada Presensi Hari Ini!</p></div>';
 // Kartu karangan tanpa label KDMK (susunan kartu baru belum pernah terlihat).
 const kartuBaru = (nama, kode, teks) => `<section><h3>${nama}</h3><p>Kelompok ${kode}</p><p>04 Januari 2027</p><button>${teks}</button></section>`;
 const kerangka = '<!doctype html><html><body><main><p>Memuat…</p></main></body></html>';
@@ -141,11 +143,17 @@ const cases = [
   ['isi halaman untuk log: NIM & email disamarkan', asing('', true), 'isi', '', (r) =>
     !/12345|budi@|BUDI/.test(r) && r.includes('(NIM)') && r.includes('Hadir di kelas') && r.includes('Daftar kelas')],
   // Kejadian 1 Jan 2027: sudah login + "Belum Ada Presensi" sempat dikira belum login, lalu login ulang terus.
-  ['tampilan baru: login + Belum Ada Presensi', baru('<p>Belum Ada Presensi</p>'), 'probe', KR, 'EMPTY'],
-  ['tampilan baru: sorotan Belum Ada Presensi', baru('<p>Belum Ada Presensi</p>'), 'highlight', KR, 'EMPTY'],
+  ['tampilan baru: login + Belum Ada Presensi', baru(KOSONG), 'probe', KR, 'EMPTY'],
+  ['tampilan baru: sorotan Belum Ada Presensi', baru(KOSONG), 'highlight', KR, 'EMPTY'],
   ['tampilan baru tanpa data akun → belum login', baru('<p>Belum Ada Presensi</p>', { akun: false }), 'probe', KR, 'NOT_LOGGED_EMPTY'],
   ['tampilan baru, kartu KDMK dibuka', baru(card('KRIPTOGRAFI', '4502', '21.43', 'open')), 'probe', KR, 'BUTTON'],
-  ['tampilan baru, satu kartu lain tanpa <main> → bukan SI', baru(card('KRIPTOGRAFI', '4502', '21.43', 'done'), { main: 'div' }), 'probe', SI, 'NO_CARD'],
+  ['tampilan baru, satu kartu lain → bukan SI', baru(card('KRIPTOGRAFI', '4502', '21.43', 'done')), 'probe', SI, 'NO_CARD'],
+  ['tampilan baru: teks kartu tanpa kepala halaman', baru(card('KRIPTOGRAFI', '4502', '21.43', 'open')), 'texts', '', (r) => {
+    const t = JSON.parse(r); return t.length === 1 && /^KRIPTOGRAFI/.test(t[0].trim()) && /Presensi Sekarang/.test(t[0]) && !/arrow_back|Akademik|Copyright/.test(t[0]);
+  }],
+  ['tampilan baru: kartu tanpa pembungkus tetap bersih', baru('<p>KRIPTOGRAFI</p><p>KDMK: A11.64501</p><p>KLPK: A11.4502</p><button>Presensi Sekarang</button>'), 'probe', KR, 'BUTTON'],
+  ['dua kartu tanpa pembungkus: nama tidak terbaca → dilaporkan, bukan "belum dibuka"', baru(['KRIPTOGRAFI', 'SISTEM INFORMASI'].map((n) =>
+    `<p>${n}</p><p>KDMK: A11.64501</p><button>Presensi Sekarang</button>`).join('')), 'probe', KR, 'UNRECOGNIZED'],
   ['kartu tanpa KDMK: dibuka', baru(kartuBaru('Kriptografi', 'A11.4502', 'Presensi Sekarang')), 'probe', KR, 'BUTTON'],
   ['kartu tanpa KDMK: disorot', baru(kartuBaru('Kriptografi', 'A11.4502', 'Presensi Sekarang')), 'highlight', KR, (r, st) => r === 'OPEN' && st.outlined === 1],
   ['kartu tanpa KDMK: dua matkul tidak tertukar', baru(kartuBaru('Sistem Informasi', 'A11.4507', 'Presensi Sekarang') + kartuBaru('Kriptografi', 'A11.4502', 'Belum Jadwalnya')), 'probe', KR, 'WAITING'],
@@ -153,9 +161,9 @@ const cases = [
   ['kartu tanpa KDMK: tidak ikut ke kehadiran resmi', baru(kartuBaru('Kriptografi', 'A11.4502', 'Presensi Sekarang')), 'texts', '', '[]'],
   ['ringkasan tampilan baru: login terbaca, data pribadi disamarkan', baru('<p>Belum Ada Presensi</p>'), 'summary', KR, (r) =>
     r.includes('login✓') && r.includes('Belum Ada Presensi') && !/BUDI|12345/.test(r)],
-  ['isi halaman tampilan baru: hanya isi utama', baru('<p>Belum Ada Presensi</p>'), 'isi', '', (r) =>
-    r.includes('Presensi Online / Belum Ada Presensi') && !/BUDI|12345|Keuangan/.test(r)],
-  ['isi halaman tanpa <main>: nama disamarkan', baru('<p>Belum Ada Presensi</p>', { main: 'div' }), 'isi', '', (r) =>
+  ['isi halaman tampilan baru: hanya isi utama', baru(KOSONG, { main: 'main' }), 'isi', '', (r) =>
+    r.includes('person_check / Belum Ada Presensi Hari Ini!') && !/BUDI|12345|Keuangan/.test(r)],
+  ['isi halaman tanpa <main>: nama disamarkan', baru(KOSONG), 'isi', '', (r) =>
     r.includes('(nama)') && r.includes('(NIM)') && !/BUDI|12345/.test(r)],
   // Log diagnosis: nama kartu = judul kartu, bukan "SiAdin".
   ['ringkasan: nama kartu satu kartu', one('waiting'), 'summary', SI, (r) => r.includes('KRIPTOGRAFI=waiting') && !/SiAdin=/.test(r)],
@@ -182,10 +190,11 @@ const cases = [
 
 // Penanda "di luar kartu": daftar yang sama dengan SiadinPresensiRulesTest.outsideMarkers (aturan JS = Kotlin).
 const OUTSIDE_YES = ['Presensi Kuliah Online', 'Masa studi: 4 th 1 bl', 'Belum Ada Presensi', 'SiAdin | Copyright © Udinus',
-  'KHS', 'Jadwal Ujian', 'KRS KHS Jadwal Ujian Presensi Online', 'A11.2023.12345', 'contoh@mhs.dinus.ac.id'];
+  'KHS', 'Jadwal Ujian', 'KRS KHS Jadwal Ujian Presensi Online', 'A11.2023.12345', 'contoh@mhs.dinus.ac.id',
+  'th', ' hr ', 'arrow_back', 'menu', 'Akademik\nth\nbl\nhr\narrow_back'];
 const OUTSIDE_NO = ['KRIPTOGRAFI', 'KDMK: A11.64501', 'Belum Jadwalnya', 'Realisasi RPS: Belum Dikonfirmasi', '09 October 2026',
   '21.43 %', '3 SKS', 'SENIN 12.30-14.10 H.5.9', 'Presensi Sekarang', 'Berhasil Presensi', 'TECHNOPRENEURSHIP 2 SKS',
-  '• KAMIS 12.30-15.00 Kulino'];
+  '• KAMIS 12.30-15.00 Kulino', 'person_check', 'Menu Digital'];
 const outsideScript = `(function(){ ${CARDS}
   var yes = ${JSON.stringify(OUTSIDE_YES)}, no = ${JSON.stringify(OUTSIDE_NO)};
   return yes.filter(function(t){ return !__outside(t); }).concat(no.filter(function(t){ return __outside(t); })).join(' | ') || 'OK';

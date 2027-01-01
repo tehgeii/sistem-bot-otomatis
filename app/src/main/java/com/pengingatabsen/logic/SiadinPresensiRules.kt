@@ -99,7 +99,9 @@ object SiadinPresensiRules {
 
     private val OUTSIDE = Regex(
         "presensi\\s*kuliah\\s*online|copyright|belum\\s*ada\\s*presensi|\\d+\\s*(th|bl|hr)\\b|" +
-            "@mhs\\.dinus\\.ac\\.id|\\b[A-Z]\\d{2}\\.\\d{4}\\.\\d{4,}",
+            "@mhs\\.dinus\\.ac\\.id|\\b[A-Z]\\d{2}\\.\\d{4}\\.\\d{4,}|" +
+            // Kepala halaman sejak 1 Jan 2027: kotak masa studi tanpa angka & tombol ikon, tiap kata di barisnya sendiri.
+            "\\bth\\s+bl\\s+hr\\b|^\\s*(th|bl|hr|arrow_back|menu)\\s*$",
         RegexOption.IGNORE_CASE,
     )
     private val KDMK = Regex("kdmk", RegexOption.IGNORE_CASE)

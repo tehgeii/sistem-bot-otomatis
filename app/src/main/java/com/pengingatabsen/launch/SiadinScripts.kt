@@ -68,7 +68,8 @@ object SiadinScripts {
         // Jangkar kartu: label "KDMK". Bila halaman tidak memakainya (tampilan baru), kata statusnya (lihat __pick).
         var __KDMK = /kdmk/i, __STATUS = /presensi\s*sekarang|belum\s*jadwal|berhasil\s*presensi|sudah\s*presensi/i, __anchor = __KDMK;
         function __count(s){ return ((s || '').match(new RegExp(__anchor.source, 'gi')) || []).length; }
-        // Data akun tampil = sudah login: kotak masa studi (tampilan lama) atau NIM/email mahasiswa (tampilan baru, 1 Jan 2027).
+        // Data akun tampil = sudah login: angka di kotak masa studi, atau NIM/email mahasiswa. Sejak 1 Jan 2027 kotak masa
+        // studi tampil TANPA angka ("th bl hr") walau sudah login, jadi tidak bisa jadi satu-satunya tanda.
         function __logged(t){ return /\d+\s*(th|bl|hr)\b|@mhs\.dinus\.ac\.id|\b[A-Z]\d{2}\.\d{4}\.\d{4,}/i.test(t || ''); }
         // Untuk log diagnosis: nama (baris di atas NIM), NIM, email, dan deret angka disamarkan.
         function __mask(s){
@@ -80,11 +81,13 @@ object SiadinScripts {
         // footer, atau menu akademik (≥2 dari KRS/KHS/Jadwal Ujian/…). Sama dengan SiadinPresensiRules.isOutsideCard.
         var __MENU = ['krs', 'khs', 'jadwal ujian', 'daftar nilai', 'matrikulasi', 'semester antara', 'presensi online'];
         function __outside(t){
-          if (/presensi\s*kuliah\s*online|copyright|belum\s*ada\s*presensi/i.test(t || '') || __logged(t)) return true;
+          if (/presensi\s*kuliah\s*online|copyright|belum\s*ada\s*presensi|\bth\s+bl\s+hr\b|^\s*(th|bl|hr|arrow_back|menu)\s*$/i.test(t || '') || __logged(t)) return true;
           var s = ' ' + __norm(t) + ' ', n = 0;
           for (var i = 0; i < __MENU.length; i++) if (s.indexOf(' ' + __MENU[i] + ' ') >= 0) n++;
           return n >= 2 || (n === 1 && __MENU.indexOf(__norm(t)) >= 0);
         }
+        // Kartu tanpa nama matkul di atas label dan tanpa status = potongan yang tidak bisa dipakai.
+        function __bare(t){ return !(t || '').split(__anchor)[0].trim() && !__STATUS.test(t || ''); }
         // Naik dari label KDMK ke pembungkus kartu, berhenti sebelum isi halaman di luar kartu ikut.
         function __card(label){
           var card = label;
@@ -93,7 +96,12 @@ object SiadinScripts {
             if (!par || par === document.body || par === document.documentElement) break;
             if (/^(main|header|footer|nav|aside)$/i.test(par.tagName)) break;
             var pt = par.innerText || par.textContent || '';
-            if (__count(pt) !== 1 || pt.replace(/\s+/g, ' ').length > 1500 || __outside(pt)) break;
+            if (__count(pt) !== 1 || pt.replace(/\s+/g, ' ').length > 1500) break;
+            if (__outside(pt)) {
+              // Kartu tanpa pembungkus: naik satu tingkat lagi supaya namanya ikut; sisa luarnya dipotong __clean.
+              if (__bare(card.innerText || card.textContent)) card = par;
+              break;
+            }
             card = par;
           }
           return card;
@@ -185,7 +193,7 @@ object SiadinScripts {
             var btn = __leaf(card, /presensi\s*sekarang/i);
             if (btn && btn.closest) btn = btn.closest('button,a,[role=button]') || btn;
             return { card: card, text: t, el: btn, doneEl: __leaf(card, /berhasil\s*presensi|sudah\s*presensi/i), state: state,
-              code: __codeMatch(t, course), word: __wordMatch(t, course), loose: __looseWord(t, course), match: false };
+              bare: __bare(t), code: __codeMatch(t, course), word: __wordMatch(t, course), loose: __looseWord(t, course), match: false };
           });
         }
         // Kartu lain hanya dipakai sebagai cadangan "dibuka" bila nama jadwal TANPA kode kelas tidak cocok
@@ -260,7 +268,8 @@ object SiadinScripts {
               if (__has(p.cand, 'waiting')) return 'WAITING';
               return 'NO_TEXT';
             }
-            if (p.weak) return 'UNRECOGNIZED';
+            // Ada kartu yang namanya tidak terbaca: bisa jadi milik matkul ini, jangan disimpulkan "belum ada".
+            if (p.weak || p.all.some(function(c){ return c.bare; })) return 'UNRECOGNIZED';
             // Tidak ada kartu untuk matkul ini (kartu matkul lain ada): belum dibuat/dibuka dosen.
             return __has(p.cand, 'open') ? 'BUTTON' : 'NO_CARD';
           }
@@ -383,7 +392,9 @@ object SiadinScripts {
             }
             return 'OPEN';
           }
-          if (p.all.length) return p.weak && !p.matched ? 'UNRECOGNIZED' : 'WAITING';
+          if (p.all.length) {
+            return !p.matched && (p.weak || p.all.some(function(c){ return c.bare; })) ? 'UNRECOGNIZED' : 'WAITING';
+          }
           // Tanpa kartu: halaman yang belum login (data akun tidak tampil) juga menulis "Belum Ada Presensi".
           var rendered = /copyright/i.test(text);
           if (rendered && !__logged(text)) return 'NOT_LOGGED';
