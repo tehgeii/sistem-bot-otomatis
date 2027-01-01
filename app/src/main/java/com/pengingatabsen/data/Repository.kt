@@ -262,9 +262,9 @@ class Repository(private val db: AppDatabase) {
     }
 
     /** Jendela berakhir tapi dosen tidak pernah membuka presensi: bukan salah pengguna, tanpa Telegram. */
-    suspend fun markNoSession(record: AttendanceRecord) {
+    suspend fun markNoSession(record: AttendanceRecord, note: String? = null) {
         if (record.status != RecordStatus.ACTIVE) return
-        recordDao.update(record.copy(status = RecordStatus.NO_SESSION, awaitingConfirm = false))
+        recordDao.update(record.copy(status = RecordStatus.NO_SESSION, awaitingConfirm = false, error = note))
     }
 
     /**

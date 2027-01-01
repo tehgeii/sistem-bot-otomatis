@@ -164,6 +164,8 @@ class SettingsStore(private val context: Context) {
         val PRESENSI_OPENED_AT = stringSetPreferencesKey("presensi_opened_at")
         /** Pemberitahuan sekali-saja yang sudah dikirim (Telegram cadangan, radar, mode senyap). */
         val NOTICES = stringSetPreferencesKey("notices_sent")
+        /** Kapan HP terakhir bergetar karena SiAdin tidak terbaca (dihapus begitu terbaca lagi). */
+        val LAST_FAIL_BUZZ = longPreferencesKey("last_fail_buzz")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { it.toSettings() }
@@ -214,6 +216,7 @@ class SettingsStore(private val context: Context) {
         p.remove(Keys.PRESENSI_OPEN)
         p.remove(Keys.PRESENSI_OPENED_AT)
         p.remove(Keys.NOTICES)
+        p.remove(Keys.LAST_FAIL_BUZZ)
         // Id matkul berganti setelah pemulihan: perbedaan jadwal lama tidak berlaku lagi.
         p.remove(Keys.SCHEDULE_CHANGES)
         p.remove(Keys.SCHEDULE_CHANGES_SEEN)
@@ -323,6 +326,18 @@ class SettingsStore(private val context: Context) {
         return context.dataStore.data.first()[Keys.PRESENSI_OPENED_AT]
             ?.firstOrNull { it.startsWith(prefix) }?.removePrefix(prefix)?.toLongOrNull()
     }
+
+    suspend fun lastFailBuzz(): Long? = context.dataStore.data.first()[Keys.LAST_FAIL_BUZZ]
+
+    suspend fun setLastFailBuzz(millis: Long?) = context.dataStore.edit {
+        if (millis == null) it.remove(Keys.LAST_FAIL_BUZZ) else it[Keys.LAST_FAIL_BUZZ] = millis
+    }
+
+    /** SiAdin berhasil dibaca minimal sekali selama kemunculan ini (dasar "tidak dibuka dosen" yang bisa dipercaya). */
+    suspend fun markSiadinRead(courseId: Long, epochDay: Long) { claimNotice("terbaca|$courseId|$epochDay") }
+
+    suspend fun wasSiadinRead(courseId: Long, epochDay: Long): Boolean =
+        context.dataStore.data.first()[Keys.NOTICES]?.contains("terbaca|$courseId|$epochDay") == true
 
     /** True bila pemberitahuan sekali-saja [key] belum pernah dikirim (lalu menandainya). Maks. 300 kunci. */
     suspend fun claimNotice(key: String): Boolean {

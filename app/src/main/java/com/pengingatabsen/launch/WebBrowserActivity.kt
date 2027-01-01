@@ -372,6 +372,14 @@ class WebBrowserActivity : ComponentActivity() {
                         else -> onWaiting(view)
                     }
                 }
+                "UNRECOGNIZED" -> {
+                    // Tampilan SiAdin tidak dikenal: jangan dimuat ulang terus, pengguna perlu menekan presensinya sendiri.
+                    if (sameStreak < UNRECOGNIZED_STABLE && triesLeft > 0) {
+                        view.postDelayed({ checkPresensi(view, triesLeft - 1, result, sameStreak) }, 1_000)
+                    } else {
+                        status = "Tampilan SiAdin berubah, tombolnya belum bisa disorot. Presensi seperti biasa, lalu tekan 📷 Kirim screenshot."
+                    }
+                }
                 "WAITING" -> onWaiting(view)
                 "OPEN" -> {
                     if (!awaitingSuccess) {
@@ -572,6 +580,8 @@ class WebBrowserActivity : ComponentActivity() {
         private const val EMPTY_STABLE = 5
         /** Halaman belum login harus terlihat sekian detik berturut-turut sebelum login ulang. */
         private const val NOT_LOGGED_STABLE = 5
+        /** Halaman tanpa penanda yang dikenal harus terlihat sekian detik berturut-turut (bisa jadi baru sebagian termuat). */
+        private const val UNRECOGNIZED_STABLE = 12
         private const val MAX_WAIT_MS = 90 * 60_000L
         private const val AUTO_PROOF_DELAY_MS = 1_500L
         /** Waktu menunggu pengguna menekan "Ya" di kotak konfirmasi (±90 detik, dicek tiap detik). */

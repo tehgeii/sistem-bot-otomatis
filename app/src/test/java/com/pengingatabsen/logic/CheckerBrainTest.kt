@@ -233,4 +233,127 @@ class CheckerBrainTest {
         val step = CheckerBrain(true).next(0, PageKind.UNTRUSTED, Probe.LOADING)
         assertEquals(Outcome.UNKNOWN, (step as Step.Finish).outcome)
     }
+
+    /** Halaman gagal dimuat; [healAfter] = jumlah muat ulang sampai server pulih (null = tidak pernah). */
+    private fun runFailing(failure: LoadFailure, healAfter: Int? = null, probeWhileDown: Probe = Probe.LOADING): Pair<Step.Finish, Int> {
+        val brain = CheckerBrain(hasCredentials = true)
+        var reloads = 0
+        for (tick in 0..200) {
+            val healed = healAfter != null && reloads >= healAfter
+            val step = brain.next(tick, PageKind.TARGET, if (healed) Probe.BUTTON else probeWhileDown, failure.takeIf { !healed })
+            if (step is Step.Finish) return step to tick
+            if (step == Step.LoadTarget) reloads++
+        }
+        error("tidak selesai")
+    }
+
+    @Test
+    fun serverDown_finishesFastWithCause() {
+        // 1 Jan: SiAdin tidak menjawab. Dulu menunggu 80 dtk lalu "waktu habis" tanpa penyebab.
+        for (probe in listOf(Probe.LOADING, Probe.NO_TEXT)) {
+            val (f, tick) = runFailing(LoadFailure(FailReason.SERVER_DOWN, "HTTP 503"), probeWhileDown = probe)
+            assertEquals(Outcome.UNKNOWN, f.outcome)
+            assertEquals(FailReason.SERVER_DOWN, f.fail)
+            assertEquals("HTTP 503", f.failCode)
+            assertFalse("server mati bukan tanda tampilan berubah", f.layoutSuspect)
+            assertTrue("terlalu lama: $tick", tick <= 15)
+        }
+    }
+
+    @Test
+    fun serverRecoversDuringCheck_presensiStillFound() {
+        assertEquals(Outcome.OPEN, runFailing(LoadFailure(FailReason.SERVER_DOWN, "HTTP 502"), healAfter = 1).first.outcome)
+        assertEquals(Outcome.OPEN, runFailing(LoadFailure(FailReason.SERVER_DOWN, "HTTP 502"), healAfter = 2).first.outcome)
+    }
+
+    @Test
+    fun certificateProblem_stopsImmediately() {
+        val (f, tick) = runFailing(LoadFailure(FailReason.CERTIFICATE, "kedaluwarsa"))
+        assertEquals(FailReason.CERTIFICATE, f.fail)
+        assertEquals(0, tick)
+    }
+
+    @Test
+    fun readableCardWinsOverFailure() {
+        // Server membalas status error tapi kartunya tetap terbaca → percaya kartunya.
+        val brain = CheckerBrain(hasCredentials = true)
+        val steps = (0..5).map { brain.next(it, PageKind.TARGET, Probe.BUTTON, LoadFailure(FailReason.SERVER_DOWN, "HTTP 500")) }
+        assertEquals(Outcome.OPEN, steps.filterIsInstance<Step.Finish>().first().outcome)
+    }
+
+    @Test
+    fun newSiadinLook_isReportedAsChanged_notSlow() {
+        // 1 Jan 2027: SiAdin ganti tampilan. Login berhasil, halaman presensi termuat, tapi penanda lama tidak ada.
+        val brain = CheckerBrain(hasCredentials = true)
+        var reloads = 0
+        var end: Pair<Step.Finish, Int>? = null
+        for (tick in 1..200) {
+            val step = brain.next(tick, PageKind.TARGET, Probe.UNRECOGNIZED)
+            if (step == Step.LoadTarget) reloads++
+            if (step is Step.Finish) { end = step to tick; break }
+        }
+        val (f, tick) = end!!
+        assertEquals(Outcome.UNKNOWN, f.outcome)
+        assertEquals(FailReason.UNRECOGNIZED, f.fail)
+        assertTrue(f.layoutSuspect)
+        assertEquals(1, reloads)
+        assertTrue("harus selesai sebelum batas waktu: $tick", tick < CheckerBrain.DEADLINE_SECONDS)
+    }
+
+    @Test
+    fun partlyLoadedPage_thenCards_isStillRead() {
+        // Kerangka halaman tampil lebih dulu, kartunya baru muncul 15 detik kemudian.
+        val brain = CheckerBrain(hasCredentials = true)
+        val end = (1..200).firstNotNullOf { t ->
+            brain.next(t, PageKind.TARGET, if (t <= 15) Probe.UNRECOGNIZED else Probe.BUTTON) as? Step.Finish
+        }
+        assertEquals(Outcome.OPEN, end.outcome)
+    }
+
+    @Test
+    fun slowLogin_isNotSentTwiceOrCalledRejected() {
+        // Server butuh 30 detik memproses login: tidak dikirim ulang, tidak dibilang "ditolak".
+        val brain = CheckerBrain(hasCredentials = true)
+        val steps = mutableListOf<Step>()
+        for (t in 1..200) {
+            val (page, probe) = when {
+                t == 1 -> PageKind.OTHER to Probe.LOGIN_FORM
+                t <= 30 -> PageKind.OTHER to Probe.LOGGING_IN
+                steps.contains(Step.LoadTarget) -> PageKind.TARGET to Probe.WAITING
+                else -> PageKind.OTHER to Probe.UNRECOGNIZED
+            }
+            steps += brain.next(t, page, probe)
+            if (steps.last() is Step.Finish) break
+        }
+        assertEquals(1, steps.count { it == Step.FillLogin })
+        assertEquals(Outcome.WAITING, (steps.last() as Step.Finish).outcome)
+    }
+
+    @Test
+    fun missingPage404_isLayoutChange() {
+        val (f, _) = runFailing(LoadFailure(FailReason.UNRECOGNIZED, "HTTP 404"))
+        assertEquals(FailReason.UNRECOGNIZED, f.fail)
+        assertTrue(f.layoutSuspect)
+    }
+
+    @Test
+    fun everyUnreadableEndingHasACause() {
+        fun end(page: PageKind, probe: Probe, creds: Boolean = true): Step.Finish {
+            val brain = CheckerBrain(creds)
+            return (0..200).firstNotNullOf { brain.next(it, page, probe) as? Step.Finish }
+        }
+        assertEquals(FailReason.SLOW, end(PageKind.TARGET, Probe.LOADING).fail)
+        assertEquals(FailReason.SLOW, end(PageKind.OTHER, Probe.LOADING).fail)
+        assertEquals(FailReason.SLOW, end(PageKind.OTHER, Probe.LOGGING_IN).fail)
+        assertEquals(FailReason.UNRECOGNIZED, end(PageKind.OTHER, Probe.UNRECOGNIZED).fail)
+        assertEquals(FailReason.UNRECOGNIZED, end(PageKind.OTHER, Probe.NO_TEXT).fail)
+        assertEquals(FailReason.UNRECOGNIZED, end(PageKind.TARGET, Probe.NO_TEXT).fail)
+        assertEquals(FailReason.UNRECOGNIZED, end(PageKind.UNTRUSTED, Probe.LOADING).fail)
+        assertEquals(FailReason.NOT_LOGGED, end(PageKind.TARGET, Probe.NOT_LOGGED).fail)
+        assertEquals(FailReason.LOGIN_REJECTED, end(PageKind.TARGET, Probe.LOGIN_FORM).fail)
+        assertEquals(FailReason.NO_CREDENTIALS, end(PageKind.TARGET, Probe.LOGIN_FORM, creds = false).fail)
+        for (ok in listOf(Probe.WAITING, Probe.NO_CARD, Probe.EMPTY, Probe.BUTTON, Probe.DONE)) {
+            assertEquals(null, end(PageKind.TARGET, ok).fail)
+        }
+    }
 }

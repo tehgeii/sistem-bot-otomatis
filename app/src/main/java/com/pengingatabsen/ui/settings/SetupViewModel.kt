@@ -425,12 +425,14 @@ class SetupViewModel : ViewModel() {
                 mode,
             ) { com.pengingatabsen.data.DiagLog.add("tes ${course.name} [$label]: $it") }
             com.pengingatabsen.data.DiagLog.add("tes HASIL ${course.name} [$label]: ${result.state} — ${result.detail}")
+            result.pageText?.let { com.pengingatabsen.data.DiagLog.add("tes ISI HALAMAN SiAdin: $it") }
             val meaning = when (result.state) {
                 com.pengingatabsen.launch.PresensiState.WAITING -> "✅ terbaca: presensi BELUM dibuka"
                 com.pengingatabsen.launch.PresensiState.OPEN -> "✅ terbaca: presensi SUDAH DIBUKA"
                 com.pengingatabsen.launch.PresensiState.DONE -> "✅ terbaca: \"Berhasil Presensi\""
                 com.pengingatabsen.launch.PresensiState.LOGIN_FAILED -> "❌ login ditolak SiAdin — cek NIM/password"
-                com.pengingatabsen.launch.PresensiState.UNKNOWN -> "⚠️ gagal membaca"
+                com.pengingatabsen.launch.PresensiState.UNKNOWN ->
+                    "⚠️ gagal membaca — ${com.pengingatabsen.logic.SiadinFailure.describe(result.fail, result.failCode)}"
             }
             lines += "\n$label: $meaning\nDetail: ${result.detail}"
         }

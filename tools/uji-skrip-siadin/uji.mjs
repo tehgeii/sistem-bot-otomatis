@@ -27,6 +27,7 @@ const TPL = {
   summary: raw(/fun cardsSummaryScript\(courseName: String\): String = """([\s\S]*?)"""/),
   highlight: raw(/fun highlightScript\(courseName: String\): String = """([\s\S]*?)"""/),
   texts: raw(/val CARD_TEXTS_SCRIPT = """([\s\S]*?)"""/),
+  isi: raw(/val PAGE_TEXT_SCRIPT = """([\s\S]*?)"""/),
 };
 // Meniru template string Kotlin ($CARDS_JS, $FIND_LOGIN_JS, ${JSONObject.quote(courseName)}).
 const render = (tpl, course = '') => tpl
@@ -76,6 +77,20 @@ const krsOne = `<!doctype html><html><body><div>${NAVBAR('div')}
 const empty = `<!doctype html><html><body>${NAVBAR()}<h4>Presensi Kuliah Online</h4><p>Belum Ada Presensi</p>${FOOTER()}</body></html>`;
 const login = `<!doctype html><html><body><form><input name="nim" type="text"><input type="password"><button type="submit">Masuk</button></form></body></html>`;
 
+// SiAdin baru (1 Jan 2027): form login meniru halaman depannya (tombol SSO di luar form, tombol lihat password).
+const loginBaru = (busy = false) => `<!doctype html><html lang="id"><body><main><h1>SiAdin Mahasiswa</h1>
+  <button type="button">Masuk dengan SANTUN (SSO UDINUS)</button><p>atau login lama (NIM & Password)</p>
+  <form><label for="username">Nomor Induk Mahasiswa (NIM)</label><input id="username" name="username" type="text" placeholder="Masukkan NIM Anda">
+  <label for="password">Password</label><input id="password" name="password" type="password" placeholder="Masukkan Password Anda">
+  <button type="button" aria-label="Tampilkan password">visibility</button>
+  <button type="submit" aria-busy="${busy}">${busy ? '<svg width="20" height="20"></svg>' : 'Masuk ke SiAdin'}</button></form>
+  <h2>Visi, Misi, dan Tujuan</h2><p>Menjadi Universitas Unggul, Berdampak dan Berdaya Saing Internasional dalam Bidang Pendidikan.</p></main></body></html>`;
+// Halaman sesudah login dengan tampilan yang BELUM dikenal: contoh karangan, hanya untuk menguji "tidak dikenali".
+const asing = (isi = '') => `<!doctype html><html><body><aside>Beranda Akademik Keuangan Layanan</aside><main><h1>Presensi</h1>
+  <p>BUDI DATA PRATAMA A11.2023.12345 budi@contoh.ac.id</p><p>Daftar kelas yang kamu ikuti pada semester ini beserta jadwal dan ruangannya ada di bawah.</p>
+  ${isi}<button>Hadir di kelas</button><a href="/akademik/presensi-baru">Presensi</a></main></body></html>`;
+const kerangka = '<!doctype html><html><body><main><p>Memuat…</p></main></body></html>';
+
 // ---------- Kasus uji ----------
 const SI = 'Sistem Informasi 4507';
 const KR = 'Kriptografi 4502';
@@ -105,6 +120,17 @@ const cases = [
   ['sorotan: kode sama nama lain → tidak disorot', one('open'), 'highlight', 'Penambangan Data 4502', (r, st) => r === 'WAITING' && st.outlined === 0],
   ['tanpa kartu, Belum Ada Presensi', empty, 'probe', KR, 'EMPTY'],
   ['form login', login, 'probe', KR, 'LOGIN_FORM'],
+  // SiAdin berganti tampilan: login tetap dikenali; halaman asing dilaporkan, bukan dikira "memuat"/"belum dibuka".
+  ['SiAdin baru: form login', loginBaru(), 'probe', KR, 'LOGIN_FORM'],
+  ['SiAdin baru: login sedang diproses', loginBaru(true), 'probe', KR, 'LOGGING_IN'],
+  ['tampilan asing → tidak dikenali', asing(), 'probe', KR, 'UNRECOGNIZED'],
+  ['tampilan asing + "Belum Ada Presensi" → tetap bukan "belum dibuka"', asing('<p>Belum Ada Presensi</p>'), 'probe', KR, 'UNRECOGNIZED'],
+  ['tampilan asing + masa studi → termuat tanpa kartu', asing('<p>3 th 4 bl 2 hr</p>'), 'probe', KR, 'NO_TEXT'],
+  ['kerangka halaman → masih memuat', kerangka, 'probe', KR, 'LOADING'],
+  ['sorotan: tampilan asing → tidak dikenali', asing(), 'highlight', KR, (r, st) => r === 'UNRECOGNIZED' && st.outlined === 0],
+  ['sorotan: kerangka halaman → masih memuat', kerangka, 'highlight', KR, 'LOADING'],
+  ['isi halaman untuk log: NIM & email disamarkan', asing(), 'isi', '', (r) =>
+    !/12345|budi@/.test(r) && r.includes('(NIM)') && r.includes('Hadir di kelas') && r.includes('Daftar kelas')],
   // Log diagnosis: nama kartu = judul kartu, bukan "SiAdin".
   ['ringkasan: nama kartu satu kartu', one('waiting'), 'summary', SI, (r) => r.includes('KRIPTOGRAFI=waiting') && !/SiAdin=/.test(r)],
   ['ringkasan: halaman datar', flat, 'summary', KR, (r) => r.includes('KRIPTOGRAFI=done*')],

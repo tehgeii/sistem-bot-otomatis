@@ -14,6 +14,10 @@ import java.time.LocalDateTime
 
 /** Menerima alarm jadwal: tampilkan notifikasi, catat terlewat, lalu pasang alarm berikutnya. */
 class AlarmReceiver : BroadcastReceiver() {
+    private companion object {
+        const val UNSURE_NOTE = "Tidak bisa dipastikan: SiAdin tidak terbaca selama jam kuliah."
+    }
+
     override fun onReceive(context: Context, intent: Intent) {
         val courseId = intent.getLongExtra(AlarmScheduler.EXTRA_COURSE_ID, -1)
         val epochDay = intent.getLongExtra(AlarmScheduler.EXTRA_EPOCH_DAY, Long.MIN_VALUE)
@@ -80,8 +84,27 @@ class AlarmReceiver : BroadcastReceiver() {
                 Notifications.cancel(context, courseId)
                 store.setPresensiUnknownStreak(courseId, date.toEpochDay(), 0)
                 // Dosen tidak pernah membuka presensi: catat "tidak dibuka", tanpa pesan terlewat.
-                DiagLog.add("jendela berakhir: " + if (smart && !seenOpen) "presensi tak pernah terlihat dibuka → \"tidak dibuka\"" else "belum presensi → TERLEWAT")
-                if (smart && !seenOpen) repo.markNoSession(record) else repo.markMissed(record)
+                // SiAdin tak pernah terbaca sepanjang jam kuliah: "tidak dibuka" tidak bisa dipastikan → beri tahu.
+                val neverRead = smart && !seenOpen && !store.wasSiadinRead(courseId, date.toEpochDay())
+                DiagLog.add(
+                    "jendela berakhir: " + when {
+                        neverRead -> "SiAdin tak pernah terbaca → \"tidak dibuka\" (tidak bisa dipastikan)"
+                        smart && !seenOpen -> "presensi tak pernah terlihat dibuka → \"tidak dibuka\""
+                        else -> "belum presensi → TERLEWAT"
+                    },
+                )
+                if (smart && !seenOpen) {
+                    repo.markNoSession(record, if (neverRead) UNSURE_NOTE else null)
+                    if (neverRead && com.pengingatabsen.logic.Holidays.national(date) == null) {
+                        Notifications.showInfo(
+                            context, Notifications.idFor(courseId) + 1_000_000, "Cek sendiri: ${course.name}",
+                            "SiAdin tidak terbaca selama jam kuliah tadi, jadi NgiBsen tidak tahu apakah presensi dibuka. " +
+                                "Buka SiAdin untuk memastikan.",
+                        )
+                    }
+                } else {
+                    repo.markMissed(record)
+                }
             }
         }
     }

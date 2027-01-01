@@ -88,6 +88,8 @@ object Notifications {
         waiting: Boolean = false,
         /** Mode pintar: SiAdin gagal dicek beberapa kali → minta cek manual. */
         checkFailed: Boolean = false,
+        /** Penjelasan penyebab gagal (bila [checkFailed]), mis. server SiAdin gangguan / HP tanpa internet. */
+        failNotice: com.pengingatabsen.logic.FailText? = null,
         /** Mode pintar: presensi di SiAdin terdeteksi SUDAH dibuka dosen. */
         sessionOpen: Boolean = false,
         /** Bila diisi: tampilkan layar penuh "Presensi sudah dibuka!" yang membuka URL ini. */
@@ -100,7 +102,7 @@ object Notifications {
         }
         val title = when {
             waiting -> "Menunggu presensi: ${course.name}"
-            checkFailed -> "Cek presensi: ${course.name}"
+            checkFailed -> failNotice?.title ?: "Cek presensi: ${course.name}"
             final -> "⚠️ 5 menit lagi ditutup: ${course.name}"
             sessionOpen -> "✅ Presensi sudah dibuka: ${course.name}"
             // Tanpa pengecekan SiAdin hanya jadwal yang diketahui, jadi jangan klaim "dibuka".
@@ -108,7 +110,7 @@ object Notifications {
         }
         val text = when {
             waiting -> "Belum dibuka dosen di SiAdin. Dicek otomatis tiap menit — HP bergetar begitu dibuka. $detail"
-            checkFailed -> "SiAdin tidak bisa dicek otomatis (internet/login). Tap untuk cek manual. $detail"
+            checkFailed -> (failNotice?.text ?: "SiAdin tidak bisa dicek otomatis (internet/login). Tap untuk cek manual.") + "\n$detail"
             final -> "Segera absen sekarang! $detail"
             else -> detail
         }

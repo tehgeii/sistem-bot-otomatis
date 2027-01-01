@@ -81,6 +81,13 @@ fun TodayCard(vm: MainViewModel, onOpenSettings: () -> Unit) {
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
             )
+            com.pengingatabsen.logic.Holidays.on(now.toLocalDate())?.let { holiday ->
+                Text(
+                    holiday.label() + if (view.items.isEmpty()) "" else ". SiAdin tetap dicek, siapa tahu dosen membuka presensi.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
             if (view.items.isEmpty()) {
                 Text("Tidak ada kuliah hari ini 🎉", style = MaterialTheme.typography.titleMedium)
             }

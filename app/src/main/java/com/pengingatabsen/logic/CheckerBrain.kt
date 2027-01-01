@@ -6,6 +6,8 @@ package com.pengingatabsen.logic
 enum class Probe {
     /** Form login (NIM + password + tombol Masuk) benar-benar tampil. */
     LOGIN_FORM,
+    /** Form login sudah dikirim dan sedang diproses SiAdin (tombol Masuk berputar). */
+    LOGGING_IN,
     /** Halaman/kartu belum selesai dimuat. */
     LOADING,
     /** Halaman sudah termuat tapi belum login (kotak masa studi kosong), tanpa tulisan "Belum Ada Presensi". */
@@ -16,6 +18,8 @@ enum class Probe {
     EMPTY,
     /** Sudah login & termuat, tanpa kartu dan tanpa tulisan apa pun yang dikenali. */
     NO_TEXT,
+    /** Halaman termuat & berisi tulisan, tapi tanpa satu pun penanda SiAdin yang dikenal (tampilan baru?). */
+    UNRECOGNIZED,
     /** Kartu matkul ini "Belum Jadwalnya". */
     WAITING,
     /** Ada kartu matkul lain, tapi belum ada kartu untuk matkul ini (belum dibuat dosen). */
@@ -49,7 +53,14 @@ sealed class Step {
      * [layoutSuspect]: halaman SiAdin sudah termuat tapi isinya tidak dikenali (kemungkinan tampilan/alamat SiAdin
      * berubah). Bukan untuk masalah internet, login ditolak, atau data login kosong.
      */
-    data class Finish(val outcome: Outcome, val reason: String, val layoutSuspect: Boolean = false) : Step()
+    data class Finish(
+        val outcome: Outcome,
+        val reason: String,
+        val layoutSuspect: Boolean = false,
+        /** Penyebab gagal untuk notifikasi (null bila halaman terbaca). */
+        val fail: FailReason? = null,
+        val failCode: String? = null,
+    ) : Step()
 }
 
 /**
@@ -65,6 +76,10 @@ sealed class Step {
  *   Keraguan soal login TIDAK PERNAH disimpulkan "menunggu" (halaman tanpa login juga menulis
  *   "Belum Ada Presensi"), melainkan [Outcome.UNKNOWN] yang memicu notifikasi "Cek presensi".
  * - Halaman lain (dashboard) yang sudah termuat → buka halaman presensi.
+ * - Halaman gagal dimuat (server error, jaringan putus) → muat ulang maks. [MAX_FAILURE_RELOADS]x, lalu selesai lebih
+ *   cepat dengan penyebabnya. Sertifikat bermasalah → langsung selesai (tidak dicoba terus).
+ * - Halaman presensi termuat tapi tidak dikenali (SiAdin ganti tampilan) → muat ulang sekali, lalu [Outcome.UNKNOWN]
+ *   dengan penyebab "tidak dikenali"; tidak pernah disimpulkan "menunggu".
  * - Batas waktu [deadline] detik → [Outcome.UNKNOWN] (alarm berikutnya mencoba lagi).
  */
 class CheckerBrain(
@@ -80,31 +95,48 @@ class CheckerBrain(
     private var targetLoads = 0
     /** Halaman presensi "kosong" (tanpa kartu & tulisan) sudah pernah dimuat ulang. */
     private var noTextReloaded = false
+    private var failureReloads = 0
 
     /** Catatan singkat untuk log diagnosis. */
     val summary: String
         get() = "login dikirim ${submits}x, login ulang tahap $reloginStage, buka halaman presensi ${targetLoads}x"
 
-    fun next(tick: Int, page: PageKind, probe: Probe): Step {
+    /** [failure]: halaman utama terakhir gagal dimuat (null = tidak ada error). Isi yang terbaca selalu didahulukan. */
+    fun next(tick: Int, page: PageKind, probe: Probe, failure: LoadFailure? = null): Step {
         if (tick >= deadline) {
             // Halaman presensi sudah TERMUAT tapi statusnya tak pernah terbaca stabil → curiga tampilan berubah.
             // Masih di halaman lain, atau halaman presensi masih "memuat" (internet lambat) → bukan.
             val suspect = lastKey?.startsWith("${PageKind.TARGET}/") == true && lastKey != "${PageKind.TARGET}/${Probe.LOADING}"
-            return Step.Finish(Outcome.UNKNOWN, "waktu habis ($deadline dtk), terakhir terbaca: $lastKey", suspect)
+            return Step.Finish(
+                Outcome.UNKNOWN, "waktu habis ($deadline dtk), terakhir terbaca: $lastKey", suspect,
+                fail = failure?.reason ?: if (suspect) FailReason.UNRECOGNIZED else FailReason.SLOW,
+                failCode = failure?.code,
+            )
         }
-        if (page == PageKind.UNTRUSTED) return Step.Finish(Outcome.UNKNOWN, "halaman di luar SiAdin")
+        val unreadable = probe == Probe.LOADING || probe == Probe.NO_TEXT || probe == Probe.UNRECOGNIZED
+        if (failure != null && unreadable) return loadFailed(tick, failure)
+        if (page == PageKind.UNTRUSTED) {
+            return Step.Finish(Outcome.UNKNOWN, "halaman di luar SiAdin", fail = FailReason.UNRECOGNIZED)
+        }
 
         val key = "$page/$probe"
         streak = if (key == lastKey) streak + 1 else 1
         lastKey = key
         if (tick < cooldownUntil) return Step.Wait
 
+        // Login sedang diproses: jangan dikirim ulang, jangan pindah halaman (bisa membatalkan login).
+        if (probe == Probe.LOGGING_IN) return Step.Wait
+
         if (probe == Probe.LOGIN_FORM) {
             if (!hasCredentials) {
-                return Step.Finish(Outcome.UNKNOWN, "SiAdin minta login, tapi NIM/password belum disimpan")
+                return Step.Finish(
+                    Outcome.UNKNOWN, "SiAdin minta login, tapi NIM/password belum disimpan", fail = FailReason.NO_CREDENTIALS,
+                )
             }
             if (submits >= MAX_SUBMITS) {
-                return Step.Finish(Outcome.LOGIN_FAILED, "form login tetap tampil setelah dikirim ${submits}x")
+                return Step.Finish(
+                    Outcome.LOGIN_FAILED, "form login tetap tampil setelah dikirim ${submits}x", fail = FailReason.LOGIN_REJECTED,
+                )
             }
             submits++
             cooldownUntil = tick + AFTER_SUBMIT_WAIT
@@ -123,6 +155,7 @@ class CheckerBrain(
                     Outcome.UNKNOWN,
                     "halaman presensi tidak bisa dibuka (dialihkan terus)",
                     layoutSuspect = probe != Probe.LOADING,
+                    fail = if (probe == Probe.LOADING) FailReason.SLOW else FailReason.UNRECOGNIZED,
                 )
             }
             targetLoads++
@@ -132,32 +165,54 @@ class CheckerBrain(
 
         // page == TARGET
         return when (probe) {
-            Probe.LOADING, Probe.LOGIN_FORM -> Step.Wait
+            Probe.LOADING, Probe.LOGIN_FORM, Probe.LOGGING_IN -> Step.Wait
             Probe.BUTTON -> stable(STABLE_CARD, Outcome.OPEN, "kartu: Presensi Sekarang")
             Probe.DONE -> stable(STABLE_CARD, Outcome.DONE, "kartu: Berhasil Presensi")
             Probe.WAITING -> stable(STABLE_CARD, Outcome.WAITING, "kartu: Belum Jadwalnya")
             Probe.NO_CARD -> stable(STABLE_CARD, Outcome.WAITING, "belum ada kartu untuk matkul ini")
             Probe.EMPTY -> stable(STABLE_EMPTY, Outcome.WAITING, "tanpa kartu: Belum Ada Presensi")
-            Probe.NO_TEXT -> noText(tick)
+            Probe.NO_TEXT -> unreadablePage(tick, STABLE_NO_TEXT, "halaman presensi tanpa kartu/tulisan")
+            Probe.UNRECOGNIZED -> unreadablePage(tick, STABLE_UNRECOGNIZED, "halaman presensi termuat tapi tidak dikenali")
             Probe.NOT_LOGGED, Probe.NOT_LOGGED_EMPTY -> notLogged(tick)
         }
+    }
+
+    /** Halaman utama gagal dimuat: coba muat ulang sebentar, lalu selesai dengan penyebab yang jelas. */
+    private fun loadFailed(tick: Int, failure: LoadFailure): Step {
+        if (tick < cooldownUntil) return Step.Wait
+        if (failure.reason != FailReason.CERTIFICATE && failureReloads < MAX_FAILURE_RELOADS) {
+            failureReloads++
+            cooldownUntil = tick + AFTER_FAILURE_WAIT
+            return Step.LoadTarget
+        }
+        return Step.Finish(
+            Outcome.UNKNOWN,
+            "halaman gagal dimuat: ${SiadinFailure.describe(failure.reason, failure.code)} (dimuat ulang ${failureReloads}x)",
+            // Alamatnya tidak ada lagi (HTTP 404) = tanda SiAdin berubah, bukan gangguan.
+            layoutSuspect = failure.reason == FailReason.UNRECOGNIZED,
+            fail = failure.reason,
+            failCode = failure.code,
+        )
     }
 
     private fun stable(needed: Int, outcome: Outcome, reason: String): Step =
         if (streak >= needed) Step.Finish(outcome, reason) else Step.Wait
 
     /**
-     * Sudah login tapi halaman presensi tanpa kartu maupun tulisan: tunggu lebih lama (daftar kartu SiAdin
-     * bisa termuat lambat), muat ulang sekali, baru menyerah sebagai UNKNOWN.
+     * Halaman presensi termuat tapi tanpa kartu maupun tulisan yang dikenal: tunggu lebih lama (daftar kartu
+     * SiAdin bisa termuat lambat), muat ulang sekali, baru menyerah sebagai UNKNOWN.
      */
-    private fun noText(tick: Int): Step {
-        if (streak < STABLE_NO_TEXT) return Step.Wait
+    private fun unreadablePage(tick: Int, needed: Int, reason: String): Step {
+        if (streak < needed) return Step.Wait
         if (!noTextReloaded) {
             noTextReloaded = true
             cooldownUntil = tick + AFTER_LOAD_WAIT
             return Step.LoadTarget
         }
-        return Step.Finish(Outcome.UNKNOWN, "halaman presensi tanpa kartu/tulisan (sudah dimuat ulang)", layoutSuspect = true)
+        return Step.Finish(
+            Outcome.UNKNOWN, "$reason (sudah dimuat ulang)", layoutSuspect = true,
+            fail = FailReason.UNRECOGNIZED,
+        )
     }
 
     /** Halaman presensi termuat tapi belum login: login ulang bertahap, berakhir UNKNOWN (bukan WAITING). */
@@ -173,7 +228,10 @@ class CheckerBrain(
                 reloginStage = 2
                 Step.ClearSessionAndLoadRoot
             }
-            else -> Step.Finish(Outcome.UNKNOWN, "tetap belum login setelah login ulang (data akun tidak tampil)", layoutSuspect = true)
+            else -> Step.Finish(
+                Outcome.UNKNOWN, "tetap belum login setelah login ulang (data akun tidak tampil)", layoutSuspect = true,
+                fail = FailReason.NOT_LOGGED,
+            )
         }
     }
 
@@ -187,6 +245,8 @@ class CheckerBrain(
         const val STABLE_EMPTY = 10
         /** Halaman login tanpa kartu & tulisan: tunggu sekian detik sebelum muat ulang / menyerah. */
         const val STABLE_NO_TEXT = 15
+        /** Halaman yang sama sekali tidak dikenali ditunggu lebih lama: bisa jadi baru sebagian termuat. */
+        const val STABLE_UNRECOGNIZED = 20
         /** Belum login harus stabil sekian detik (data akun kadang termuat lambat). */
         const val STABLE_NOT_LOGGED = 6
         /** Halaman lain yang sudah termuat harus stabil sekian detik sebelum ditinggalkan. */
@@ -195,5 +255,8 @@ class CheckerBrain(
         const val STABLE_OTHER_LOADING = 8
         const val AFTER_SUBMIT_WAIT = 5
         const val AFTER_LOAD_WAIT = 3
+        /** Halaman gagal dimuat: paling banyak dimuat ulang sekian kali dalam satu pengecekan, berjeda sekian detik. */
+        const val MAX_FAILURE_RELOADS = 2
+        const val AFTER_FAILURE_WAIT = 4
     }
 }

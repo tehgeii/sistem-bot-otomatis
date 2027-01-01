@@ -85,7 +85,11 @@ object Guards {
         }
         val rooms = starting.mapNotNull { c -> c.room?.takeIf { it.isNotBlank() }?.let { if (starting.size > 1) "${c.name}: $it" else "Ruang $it" } }
         val timeout = java.time.Duration.between(now, open).toMillis() + 60 * 60_000L
-        Notifications.showPreClass(context, title, rooms.joinToString(" · ").ifBlank { null }, warnings, quiet, timeout)
+        val detail = listOfNotNull(
+            rooms.joinToString(" · ").ifBlank { null },
+            com.pengingatabsen.logic.Holidays.on(open.toLocalDate())?.label(),
+        ).joinToString("\n").ifBlank { null }
+        Notifications.showPreClass(context, title, detail, warnings, quiet, timeout)
     }
 
     // ---------- Radar presensi di luar jadwal ----------

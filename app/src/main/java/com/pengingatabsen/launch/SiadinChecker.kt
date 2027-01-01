@@ -2,19 +2,30 @@ package com.pengingatabsen.launch
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.net.http.SslError
 import android.view.View
 import android.webkit.CookieManager
+import android.webkit.SslErrorHandler
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.pengingatabsen.logic.CheckerBrain
+import com.pengingatabsen.logic.FailReason
+import com.pengingatabsen.logic.LoadFailure
 import com.pengingatabsen.logic.Outcome
 import com.pengingatabsen.logic.PageKind
 import com.pengingatabsen.logic.Probe
+import com.pengingatabsen.logic.SiadinFailure
+import com.pengingatabsen.logic.SiadinUrls
 import com.pengingatabsen.logic.Step
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
@@ -45,6 +56,11 @@ data class CheckResult(
     val extracted: String? = null,
     /** Halaman SiAdin termuat tapi isinya tidak dikenali (lihat [com.pengingatabsen.logic.LayoutWatch]). */
     val layoutSuspect: Boolean = false,
+    /** Penyebab gagal & kodenya (untuk isi notifikasi); null bila halaman terbaca. */
+    val fail: FailReason? = null,
+    val failCode: String? = null,
+    /** Isi halaman (NIM disamarkan) bila tidak dikenali, untuk log diagnosis. */
+    val pageText: String? = null,
 )
 
 /** Cara WebView pengecek "digambar". */
@@ -72,6 +88,11 @@ object SiadinChecker {
     private const val NET_WAIT_SECONDS = 15
     private const val WIDTH = 1080
     private const val HEIGHT = 2400
+    /**
+     * Satu pengecekan pada satu waktu: semua WebView berbagi sesi login yang sama. Dua pengecekan bersamaan (jadwal yang
+     * tumpang tindih) bisa saling menghapus sesi saat login ulang, sehingga keduanya gagal.
+     */
+    private val turn = Mutex()
 
     suspend fun check(
         context: Context,
@@ -94,14 +115,20 @@ object SiadinChecker {
                 delay(1_000)
                 waited++
             }
-            if (!hasInternet(context)) return CheckResult(PresensiState.UNKNOWN, "tidak ada internet (sudah ditunggu ${NET_WAIT_SECONDS} dtk)")
+            if (!hasInternet(context)) {
+                return CheckResult(
+                    PresensiState.UNKNOWN, "tidak ada internet (sudah ditunggu ${NET_WAIT_SECONDS} dtk)", fail = FailReason.NO_INTERNET,
+                )
+            }
             log("internet tersambung setelah ${waited} dtk")
         }
-        return withTimeoutOrNull(TOTAL_TIMEOUT_MS) {
-            withContext(Dispatchers.Main) {
-                runCheck(context.applicationContext, targetUrl, credentials, courseName, mode, captureProof, extractScript, log)
+        return turn.withLock {
+            withTimeoutOrNull(TOTAL_TIMEOUT_MS) {
+                withContext(Dispatchers.Main) {
+                    runCheck(context.applicationContext, targetUrl, credentials, courseName, mode, captureProof, extractScript, log)
+                }
             }
-        } ?: CheckResult(PresensiState.UNKNOWN, "batas waktu total habis")
+        } ?: CheckResult(PresensiState.UNKNOWN, "batas waktu total habis", fail = FailReason.SLOW)
     }
 
     /** WebView beserta cara membereskannya. */
@@ -200,10 +227,25 @@ object SiadinChecker {
         return Host(webView, "tanpa jendela", capture = null) {}
     }
 
-    private fun hasInternet(context: Context): Boolean {
+    private fun hasInternet(context: Context): Boolean =
+        hasCapability(context, android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+
+    /** Android sudah memastikan jaringannya benar-benar punya internet (bukan Wi-Fi yang masih minta login). */
+    private fun isValidated(context: Context): Boolean =
+        hasCapability(context, android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+
+    private fun hasCapability(context: Context, capability: Int): Boolean {
         val cm = context.getSystemService(android.net.ConnectivityManager::class.java) ?: return true
-        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
-        return caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        return cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(capability) ?: false
+    }
+
+    private fun certificateProblem(error: SslError): String = when (error.primaryError) {
+        SslError.SSL_EXPIRED -> "kedaluwarsa"
+        SslError.SSL_NOTYETVALID -> "belum berlaku"
+        SslError.SSL_IDMISMATCH -> "nama situs berbeda"
+        SslError.SSL_UNTRUSTED -> "penerbit tidak dipercaya"
+        SslError.SSL_DATE_INVALID -> "tanggal tidak valid"
+        else -> "tidak valid"
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -226,14 +268,45 @@ object SiadinChecker {
                 .replace("; wv", "")
                 .replace(Regex("Version/\\d+(\\.\\d+)* "), "")
             CookieManager.getInstance().setAcceptCookie(true)
-            // WebViewClient kosong: semua pindah halaman tetap di WebView ini (tidak membuka browser lain).
-            webView.webViewClient = WebViewClient()
+            // Halaman utama yang terakhir gagal dimuat beserta penyebabnya; dihapus setiap kali memuat ulang.
+            var failure: LoadFailure? = null
+            fun load(url: String) {
+                failure = null
+                webView.loadUrl(url)
+            }
+            // Semua pindah halaman tetap di WebView ini (tidak membuka browser lain); kegagalan dicatat penyebabnya.
+            webView.webViewClient = object : WebViewClient() {
+                override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                    // Sertifikat yang ditolak sudah dicatat di bawah; error susulannya tidak menimpa.
+                    if (!request.isForMainFrame || failure?.reason == FailReason.CERTIFICATE) return
+                    val found = SiadinFailure.fromWebError(
+                        error.errorCode, error.description?.toString().orEmpty(), hasInternet(context), isValidated(context),
+                    )
+                    failure = found
+                    log("gagal memuat halaman: ${SiadinFailure.describe(found.reason, found.code)}")
+                }
+
+                override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+                    if (!request.isForMainFrame) return
+                    log("halaman menjawab HTTP ${response.statusCode}")
+                    SiadinFailure.fromHttpStatus(response.statusCode)?.let { failure = it }
+                }
+
+                override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
+                    // Tidak pernah diteruskan: NIM/password hanya dikirim lewat koneksi yang bisa dipercaya.
+                    handler.cancel()
+                    if (SiadinUrls.host(error.url) != SiadinUrls.host(targetUrl)) return
+                    val found = SiadinFailure.fromCertificate(certificateProblem(error), isValidated(context))
+                    failure = found
+                    log("gagal memuat halaman: ${SiadinFailure.describe(found.reason, found.code)}")
+                }
+            }
 
             val root = SiadinScripts.siteRoot(targetUrl)
             // Ada cookie → langsung ke halaman presensi (otak akan login ulang bila ternyata sesi habis).
             // Belum ada cookie → lewat halaman depan supaya form login muncul.
             val hasCookie = !CookieManager.getInstance().getCookie(targetUrl).isNullOrBlank()
-            webView.loadUrl(if (credentials != null && !hasCookie) root else targetUrl)
+            load(if (credentials != null && !hasCookie) root else targetUrl)
 
             val brain = CheckerBrain(hasCredentials = credentials != null)
             val probeScript = SiadinScripts.probeScript(courseName)
@@ -249,23 +322,25 @@ object SiadinChecker {
                     else -> PageKind.OTHER
                 }
                 val probe = Probe.parse(webView.evalString(probeScript))
-                when (val step = brain.next(tick, page, probe)) {
+                when (val step = brain.next(tick, page, probe, failure)) {
                     Step.Wait -> Unit
                     Step.LoadTarget -> {
                         log("buka halaman presensi")
-                        webView.loadUrl(targetUrl)
+                        load(targetUrl)
                     }
                     Step.LoadRoot -> {
                         log("halaman presensi belum login → login ulang lewat halaman depan")
-                        webView.loadUrl(root)
+                        load(root)
                     }
                     Step.ClearSessionAndLoadRoot -> {
                         log("masih belum login → hapus sesi lama, login dari awal")
                         clearSession()
-                        webView.loadUrl(root)
+                        load(root)
                     }
                     Step.FillLogin -> {
-                        val creds = credentials ?: return CheckResult(PresensiState.UNKNOWN, "tanpa data login")
+                        val creds = credentials
+                            ?: return CheckResult(PresensiState.UNKNOWN, "tanpa data login", fail = FailReason.NO_CREDENTIALS)
+                        failure = null
                         val r = webView.evalString(SiadinScripts.fillLoginScript(creds.first, creds.second))
                         log("isi login otomatis → $r")
                     }
@@ -278,12 +353,21 @@ object SiadinChecker {
                         }
                         val readOk = step.outcome == Outcome.WAITING || step.outcome == Outcome.OPEN || step.outcome == Outcome.DONE
                         val extracted = if (extractScript != null && readOk) webView.evalString(extractScript) else null
+                        // Tak kunjung termuat / dialihkan ke situs lain di jaringan tanpa internet = Wi-Fi yang minta login.
+                        val blocked = !readOk && (step.fail == FailReason.SLOW || page == PageKind.UNTRUSTED) && !isValidated(context)
                         return CheckResult(
                             step.outcome.toState(),
                             "${step.reason} | $summary | ${brain.summary} | ${host.label}",
                             photo,
                             extracted,
-                            step.layoutSuspect,
+                            step.layoutSuspect && !blocked,
+                            if (blocked) FailReason.NO_ACCESS else step.fail,
+                            step.failCode,
+                            if (step.fail == FailReason.UNRECOGNIZED && page != PageKind.UNTRUSTED) {
+                                webView.evalString(SiadinScripts.PAGE_TEXT_SCRIPT)
+                            } else {
+                                null
+                            },
                         )
                     }
                 }

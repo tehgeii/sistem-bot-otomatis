@@ -1,6 +1,6 @@
 # NgiBsen UDINUS
 
-**Versi 3.3.5** · **NgiBsen** = pe**Ngi**ngat a**Bsen** — pengingat absen kuliah untuk mahasiswa UDINUS.
+**Versi 3.4** · **NgiBsen** = pe**Ngi**ngat a**Bsen** — pengingat absen kuliah untuk mahasiswa UDINUS.
 
 Aplikasi Android untuk mengingatkan absen kuliah **UDINUS** — lewat **Presensi Online SiAdin web**
 (disarankan, dengan login otomatis) atau aplikasi **Dinusverse (SiAdin Mobile)**.
@@ -170,9 +170,9 @@ Technopreneurship, Penambangan Data, Kriptografi), kartu dipilih berurutan: kode
 saja → kode **dan** nama mirip (salah ketik, mis. "Kriptograpi"). Kode saja tidak pernah cukup, jadi kartu
 Kriptografi tidak bisa dikira milik Penambangan Data atau Technopreneurship. Nama lengkap ("Pemrograman Sisi Klien") atau
 singkatannya ("PSK", "MPTI") dikenali. Nama berkode tidak pernah memakai kartu matkul lain,
-jadi presensi matkul lain yang sedang dibuka tidak dikira presensi matkul ini. Jika pengecekan gagal 3 kali berturut-turut (offline,
-login bermasalah), HP bergetar dengan notifikasi **"Cek presensi"**. Jika sampai jam tutup dosen tidak
-membuka presensi, riwayat mencatat **"tidak dibuka"** tanpa pesan ❌ ke Telegram.
+jadi presensi matkul lain yang sedang dibuka tidak dikira presensi matkul ini. Jika pengecekan gagal 3 kali
+berturut-turut, muncul notifikasi beserta penyebabnya (lihat [Kalau SiAdin tidak terbaca](#kalau-siadin-tidak-terbaca)).
+Jika sampai jam tutup dosen tidak membuka presensi, riwayat mencatat **"tidak dibuka"** tanpa pesan ❌ ke Telegram.
 **Isi jam tutup di jadwal sampai akhir kuliah.** Karena dosen sering membuka presensi menjelang
 akhir kuliah, pengecekan diteruskan sampai **15 menit setelah jam tutup** (atau 45 menit setelah
 dibuka bila jam tutup kosong). Saklarnya ada di *Pengaturan → SiAdin web*.
@@ -303,7 +303,31 @@ terlewat (beserta nama matkulnya), libur, dan tidak dibuka dosen. Matikan/coba d
 
 Bila NIM/password ditolak SiAdin (mis. password baru diganti), muncul notifikasi **"Login SiAdin
 gagal"** sekali sehari. Tap → Pengaturan → SiAdin web, simpan login yang baru. Selama itu pengingat
-tetap jalan (notifikasi "Cek presensi"), jadi tidak terlewat.
+tetap jalan, jadi tidak terlewat.
+
+## Kalau SiAdin tidak terbaca
+
+Notifikasinya menyebutkan **penyebabnya**, jadi jelas harus berbuat apa:
+
+| Notifikasi | Artinya |
+|---|---|
+| 🛠 **SiAdin sedang gangguan** (HTTP 503, dll.) | Server kampus tidak menjawab — bukan salah HP atau akunmu. Tunggu saja. |
+| 📡 **HP tidak ada internet** / **Jaringan tanpa internet** | Nyalakan Wi-Fi/data, atau login dulu ke Wi-Fi kampus. |
+| 🔒 **Koneksi aman SiAdin bermasalah** | Sertifikat SiAdin tidak bisa dipercaya; NIM/password tidak dikirim. Pastikan tanggal & jam HP benar. |
+| 🐢 **SiAdin lambat** | Halaman tidak selesai dimuat. |
+| **Login SiAdin ditolak** | NIM/password berubah → perbarui di Pengaturan. |
+| 🧩 **Tampilan SiAdin berubah** | Halamannya terbuka tapi isinya tidak dikenali, jadi presensi tidak bisa dipantau otomatis. Cek sendiri saat kuliah. |
+| **Cek presensi** | Login ulang belum berhasil → tap untuk cek manual. |
+
+- Pengecekan **tetap jalan tiap 1–2 menit**; begitu SiAdin pulih dan presensi dibuka, HP bergetar seperti biasa.
+- HP bergetar paling sering tiap **15 menit** selama gangguan (semua matkul digabung), plus peringatan terakhir
+  sebelum jam tutup. Presensi yang sudah terlihat dibuka tetap diingatkan seperti biasa.
+- Bila SiAdin tidak terbaca **sepanjang** jam kuliah, riwayat diberi catatan *"Tidak bisa dipastikan"* dan kamu diminta
+  mengecek sendiri (bukan sekadar "tidak dibuka dosen").
+
+**Libur nasional** (SKB 3 Menteri 2027): layar Hari ini dan pengingat sebelum kuliah menuliskan nama liburnya, dan HP
+tidak bergetar hanya karena SiAdin tidak terbaca. Pengecekan tetap jalan — dosen bisa saja membuka presensi. Saat
+cuti bersama pengingat berjalan biasa, karena kampus belum tentu libur.
 
 **Bukti foto otomatis:** bila kamu presensi lewat Chrome/Dinusverse, pengecek melihat kartu hijau
 "Berhasil Presensi", memotretnya, dan mengirimkannya ke Telegram sebagai foto (bila gagal: bukti teks).
@@ -514,7 +538,8 @@ app/src/main/java/com/pengingatabsen/
 ├── data/                   Room (Course, AttendanceRecord), DataStore, enkripsi token, Repository
 ├── logic/                  Logika murni & teruji: ScheduleMath (alarm, kelas pengganti), CheckerBrain
 │                           (otak pengecek SiAdin), TodayPlan, Readiness, Allowance (jatah tidak hadir),
-│                           BackupCodec, HistoryExport, LayoutWatch, AppUpdate, Formatters
+│                           BackupCodec, HistoryExport, LayoutWatch, SiadinFailure (penyebab gagal),
+│                           Holidays (libur nasional), AppUpdate, Formatters
 ├── alarm/                  AlarmScheduler, receiver alarm/aksi/boot, notifikasi, izin
 ├── launch/                 Buka target (LaunchTargetActivity), browser mini SiAdin + login otomatis
 │                           (WebBrowserActivity), share target screenshot

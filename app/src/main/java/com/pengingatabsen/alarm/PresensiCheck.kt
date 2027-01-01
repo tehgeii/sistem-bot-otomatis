@@ -84,8 +84,11 @@ object PresensiCheck {
         when (result.state) {
             PresensiState.WAITING, PresensiState.OPEN, PresensiState.DONE -> Unit
             PresensiState.LOGIN_FAILED -> problems.add(0, "login SiAdin ditolak — perbarui NIM/password")
-            PresensiState.UNKNOWN -> problems.add(0, "SiAdin tidak terbaca (${result.detail.substringBefore(" |")})")
+            PresensiState.UNKNOWN -> problems.add(0, com.pengingatabsen.logic.SiadinFailure.describe(result.fail, result.failCode))
         }
+        // Libur nasional & satu-satunya masalah adalah SiAdin: cukup dicatat, tidak perlu mengagetkan.
+        val holiday = com.pengingatabsen.logic.Holidays.national(occ.date)
+        val onlySiadin = problems.size == 1 && result.state == PresensiState.UNKNOWN
 
         val time = Formatters.hm(now)
         if (problems.isEmpty()) {
@@ -94,7 +97,7 @@ object PresensiCheck {
             DiagLog.add("kesiapan: SIAP")
         } else {
             store.setReadiness(false, "$time · ${problems.joinToString("; ")}")
-            Notifications.showReadinessProblem(ctx, label, problems)
+            if (holiday == null || !onlySiadin) Notifications.showReadinessProblem(ctx, label, problems)
             DiagLog.add("kesiapan: MASALAH — ${problems.joinToString("; ")}")
         }
         NextCourseWidget.updateAll(ctx)
@@ -184,6 +187,8 @@ object PresensiCheck {
         // Catatan diagnosis (tampil di Pengaturan): kapan cek terakhir, matkul apa, hasilnya apa.
         store.setLastCheck("${Formatters.hm(LocalDateTime.now())} · ${course.name} · ${describe(state)}")
         DiagLog.add("HASIL ${course.name}: ${describe(state)} — ${result.detail}")
+        // Sekali sehari saja: isinya panjang, dan satu contoh sudah cukup untuk menyesuaikan pengecek.
+        if (result.pageText != null && store.claimNotice("halaman|$epochDay")) DiagLog.add("ISI HALAMAN SiAdin: ${result.pageText}")
         SiadinHealth.record(ctx, courseId, epochDay, result)
 
         // Baca ulang: pengguna mungkin sudah menekan tombol selama pengecekan berjalan.
@@ -194,6 +199,10 @@ object PresensiCheck {
         }
 
         val wasOpen = store.isPresensiOpen(courseId, epochDay)
+        if (state == PresensiState.WAITING || state == PresensiState.OPEN || state == PresensiState.DONE) {
+            store.markSiadinRead(courseId, epochDay)
+            store.setLastFailBuzz(null)
+        }
         when (state) {
             PresensiState.WAITING -> {
                 store.setPresensiUnknownStreak(courseId, epochDay, 0)
@@ -249,23 +258,39 @@ object PresensiCheck {
                 if (state == PresensiState.LOGIN_FAILED && store.claimLoginFailedNotice()) {
                     Notifications.showLoginFailed(ctx)
                 }
-                // Sekali gagal (internet putus sebentar) jangan langsung mengubah notifikasi.
-                // Baru bergetar "cek manual" setiap 3 kali gagal berturut-turut (±3 menit), atau di FINAL.
+                // Sekali gagal (internet putus sebentar) jangan langsung mengubah notifikasi. Setelah 3 kali gagal
+                // berturut-turut (±3 menit) penyebabnya ditampilkan; getarnya dibatasi (SiadinFailure.shouldBuzz).
                 val streak = store.presensiUnknownStreak(courseId, epochDay) + 1
                 val escalate = streak >= UNKNOWN_ESCALATE_AFTER || type == EventType.FINAL
                 store.setPresensiUnknownStreak(courseId, epochDay, if (escalate) 0 else streak)
-                DiagLog.add("gagal baca ke-$streak berturut-turut" + if (escalate) " → notif Cek presensi (getar)" else "")
-                if (escalate) {
+                val holiday = com.pengingatabsen.logic.Holidays.on(java.time.LocalDate.ofEpochDay(epochDay))
+                val notice = com.pengingatabsen.logic.SiadinFailure.notice(result.fail, result.failCode, course.name, holiday)
+                DiagLog.add("gagal baca ke-$streak berturut-turut: ${com.pengingatabsen.logic.SiadinFailure.describe(result.fail, result.failCode)}")
+                if (wasOpen) {
+                    // Presensi sudah terlihat dibuka: pengingat tetap jalan & bergetar walau cek kali ini gagal.
                     Notifications.cancel(ctx, courseId)
-                    Notifications.showReminder(ctx, course, record, final = type == EventType.FINAL, checkFailed = true)
-                } else if (wasOpen) {
-                    // Presensi sudah terlihat dibuka: pengingat tetap jalan walau cek kali ini gagal.
-                    Notifications.cancel(ctx, courseId)
-                    Notifications.showReminder(ctx, course, record, final = false, sessionOpen = true)
+                    Notifications.showReminder(ctx, course, record, final = type == EventType.FINAL, sessionOpen = true)
                     Guards.nudgeIfDue(ctx, course, epochDay)
+                } else if (escalate) {
+                    val now = System.currentTimeMillis()
+                    val buzz = com.pengingatabsen.logic.SiadinFailure.shouldBuzz(
+                        holiday = holiday?.collective == false,
+                        final = type == EventType.FINAL,
+                        lastBuzzMillis = store.lastFailBuzz(),
+                        nowMillis = now,
+                    )
+                    DiagLog.add("notif: ${notice.title} (${if (buzz) "getar" else "senyap"})")
+                    if (buzz) {
+                        store.setLastFailBuzz(now)
+                        // Hapus dulu supaya yang baru diposting ulang & pasti bergetar.
+                        Notifications.cancel(ctx, courseId)
+                    }
+                    Notifications.showReminder(
+                        ctx, course, record, final = type == EventType.FINAL, silent = !buzz, checkFailed = true, failNotice = notice,
+                    )
                 } else if (type == EventType.OPEN) {
-                    // Pengecekan pertama gagal: tampilkan status menunggu (senyap) agar notifikasi tetap ada.
-                    Notifications.showReminder(ctx, course, record, final = false, waiting = true)
+                    // Pengecekan pertama gagal: tampilkan penyebabnya dengan senyap (jangan klaim "belum dibuka dosen").
+                    Notifications.showReminder(ctx, course, record, final = false, silent = true, checkFailed = true, failNotice = notice)
                 }
             }
         }
@@ -276,7 +301,7 @@ object PresensiCheck {
         PresensiState.WAITING -> "menunggu dibuka"
         PresensiState.OPEN -> "presensi DIBUKA"
         PresensiState.DONE -> "berhasil presensi"
-        PresensiState.UNKNOWN -> "gagal membaca (offline/halaman belum termuat)"
+        PresensiState.UNKNOWN -> "gagal membaca SiAdin"
         PresensiState.LOGIN_FAILED -> "login ditolak"
     }
 }

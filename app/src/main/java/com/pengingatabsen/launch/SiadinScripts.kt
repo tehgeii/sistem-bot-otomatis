@@ -195,12 +195,15 @@ object SiadinScripts {
           return { all: all, matched: matched.length > 0, cand: matched.length ? matched : (fallback ? all : []) };
         }
         function __has(list, st){ return list.some(function(c){ return c.state === st; }); }
+        // Halaman sudah berisi tulisan (bukan kerangka kosong/"Memuat…").
+        function __filled(t){ return document.readyState === 'complete' && (t || '').replace(/\s+/g, '').length >= 120; }
     """
 
     /**
      * Satu kali baca halaman untuk OTAK pengecek ([com.pengingatabsen.logic.CheckerBrain]); hanya membaca.
      * Hasil = nama [com.pengingatabsen.logic.Probe]:
      * - LOGIN_FORM        = form login (NIM + password + tombol Masuk) benar-benar tampil
+     * - LOGGING_IN        = form login sudah dikirim, SiAdin masih memproses (tombolnya aria-busy)
      * - LOADING           = halaman/kartu belum selesai dimuat
      * - WAITING / BUTTON / DONE = kartu matkul ini "Belum Jadwalnya" / "Presensi Sekarang" / "Berhasil Presensi"
      * - NO_CARD           = ada kartu matkul lain, tapi belum ada kartu untuk matkul ini
@@ -208,6 +211,8 @@ object SiadinScripts {
      * - NOT_LOGGED(_EMPTY) = halaman termuat tapi kotak masa studi kosong (belum login; SiAdin tidak selalu
      *                       menampilkan form login saat sesi habis, dan tetap menulis "Belum Ada Presensi")
      * - NO_TEXT           = sudah login & termuat, tanpa kartu maupun tulisan yang dikenali
+     * - UNRECOGNIZED      = halaman penuh tulisan tapi tanpa penanda SiAdin yang dikenal (tampilan SiAdin berganti);
+     *                       tidak pernah dianggap "belum dibuka", walau tertulis "Belum Ada Presensi"
      *
      * KARTU didahulukan daripada tulisan "Belum Ada Presensi" (tulisan itu bisa tampil sesaat saat memuat).
      * Bila tidak ada kartu yang cocok dengan nama matkul, kartu lain hanya dipakai untuk "dibuka"
@@ -224,7 +229,8 @@ object SiadinScripts {
             window.__ngRaf = 0;
             try { requestAnimationFrame(function(){ window.__ngRaf = 1; }); } catch (e) {}
           }
-          if (typeof __findLogin() !== 'string') return 'LOGIN_FORM';
+          var lf = __findLogin();
+          if (typeof lf !== 'string') return lf.btn.getAttribute('aria-busy') === 'true' ? 'LOGGING_IN' : 'LOGIN_FORM';
           if (document.readyState !== 'complete') return 'LOADING';
           var text = body.innerText || '';
           var p = __pick(course);
@@ -241,11 +247,11 @@ object SiadinScripts {
           var rendered = /copyright/i.test(text);
           var empty = /belum ada presensi/i.test(text);
           if (!/\d+\s*(th|bl|hr)\b/i.test(text)) {
-            if (!rendered) return 'LOADING';
+            if (!rendered) return __filled(text) ? 'UNRECOGNIZED' : 'LOADING';
             return empty ? 'NOT_LOGGED_EMPTY' : 'NOT_LOGGED';
           }
           if (empty) return 'EMPTY';
-          return rendered ? 'NO_TEXT' : 'LOADING';
+          return rendered || __filled(text) ? 'NO_TEXT' : 'LOADING';
         })(${JSONObject.quote(courseName)});
     """
 
@@ -287,11 +293,32 @@ object SiadinScripts {
     """
 
     /**
+     * Isi halaman yang TIDAK DIKENALI untuk log diagnosis (hanya membaca), supaya pengecek bisa disesuaikan dengan
+     * tampilan baru: alamat, tulisan halaman, tombol, dan tautan presensi. NIM, email, dan deret angka disamarkan.
+     */
+    val PAGE_TEXT_SCRIPT = """
+        (function(){
+          function mask(s){
+            return (s || '').replace(/[A-Z]\d{2}\.\d{4}\.\d{3,}/gi, '(NIM)').replace(/[^\s@]+@[^\s@]+/g, '(email)')
+              .replace(/\d{5,}/g, '#####').replace(/[A-Za-z0-9_\-.]{40,}/g, '(kode)').replace(/\s*\n\s*/g, ' / ').replace(/\s+/g, ' ').trim();
+          }
+          function list(sel, f){
+            return Array.prototype.slice.call(document.querySelectorAll(sel)).map(f).filter(Boolean)
+              .filter(function(v, i, a){ return a.indexOf(v) === i; }).slice(0, 25).join(' | ');
+          }
+          var text = mask(document.body ? document.body.innerText : '').slice(0, 2500);
+          var buttons = list('button,[role=button]', function(b){ return mask(b.innerText || b.getAttribute('aria-label')).slice(0, 40); });
+          var links = list('a[href*="resensi" i]', function(a){ return mask(a.pathname); });
+          return 'alamat ' + mask(location.pathname) + ' · tombol: ' + buttons + ' · tautan presensi: ' + links + ' · teks: ' + text;
+        })();
+    """
+
+    /**
      * Untuk browser mini (hanya tampilan): sorot & perbesar tombol "Presensi Sekarang" matkul ini (bingkai
      * kuning, digulir ke tengah sekali, kartu matkul lain diredupkan) dan pasang listener klik yang hanya MEMBERI TAHU aplikasi saat PENGGUNA menekannya.
      * Tidak pernah memanggil click(). Saat "Berhasil Presensi", kotak hijaunya digulir ke tengah layar.
      * Hasil: WAITING (kartu "Belum Jadwalnya") / EMPTY ("Belum Ada Presensi" tanpa kartu) / OPEN / DONE /
-     * NOT_LOGGED (halaman termuat tapi belum login) / LOADING (kartu belum termuat — panggil lagi sebentar lagi).
+     * NOT_LOGGED (halaman termuat tapi belum login) / UNRECOGNIZED (tampilan tidak dikenal) / LOADING (kartu belum termuat — panggil lagi sebentar lagi).
      * Kartu didahulukan daripada tulisan.
      */
     fun highlightScript(courseName: String): String = """
@@ -337,7 +364,7 @@ object SiadinScripts {
           var rendered = /copyright/i.test(text);
           if (rendered && !/\d+\s*(th|bl|hr)\b/i.test(text)) return 'NOT_LOGGED';
           if (/belum ada presensi/i.test(text)) return 'EMPTY';
-          return 'LOADING';
+          return __filled(text) ? 'UNRECOGNIZED' : 'LOADING';
         })(${JSONObject.quote(courseName)});
     """
 
